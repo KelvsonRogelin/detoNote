@@ -1,0 +1,98 @@
+{% extends "admin/base.html" %}
+{% block title %}Jogos — DetoNOTE Backoffice{% endblock %}
+{% block heading %}Jogos{% endblock %}
+{% block subheading %}Catálogo usado pelo app mobile{% endblock %}
+
+{% block content %}
+<section class="chamfer border border-line/5 bg-surface">
+  <header class="flex flex-col gap-3 border-b border-line/5 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+    <h2 class="text-sm font-semibold text-fg">{{ games|length }} jogo(s)</h2>
+    <div class="flex items-center gap-2">
+      <form method="get" action="/admin/jogos" class="flex items-center gap-2">
+        <input type="search" name="q" value="{{ q }}" placeholder="Buscar por título..."
+               class="chamfer-sm w-48 border border-line/10 bg-canvas px-3 py-1.5 text-sm text-fg placeholder:text-faint focus:border-brand focus:outline-none">
+        <button type="submit" class="chamfer-sm border border-line/10 px-3 py-1.5 text-xs text-muted hover:bg-overlay/5">Buscar</button>
+      </form>
+      <a href="/admin/jogos/novo" class="chamfer-sm bg-brand px-3 py-1.5 text-xs font-semibold text-onbrand hover:bg-brand-deep">+ Novo jogo</a>
+    </div>
+  </header>
+
+  {% if games %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-left text-sm">
+      <thead class="text-xs uppercase tracking-wide text-faint">
+        <tr>
+          <th class="px-5 py-2 font-medium">Título</th>
+          <th class="px-5 py-2 font-medium">Gênero</th>
+          <th class="px-5 py-2 font-medium">Plataformas</th>
+          <th class="px-5 py-2 font-medium">Desenvolvedora</th>
+          <th class="px-5 py-2 font-medium">Lançamento</th>
+          <th class="px-5 py-2 text-right font-medium">Ações</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-line/5">
+        {% for game in games %}
+        <tr class="hover:bg-overlay/[0.03]">
+          <td class="px-5 py-3">
+            <div class="flex items-center gap-3">
+              {% if game.cover_url %}
+              <img src="{{ game.cover_url }}" alt="" class="chamfer-sm h-12 w-9 object-cover">
+              {% else %}
+              <div class="chamfer-sm grid h-12 w-9 place-items-center bg-overlay/5 text-xs text-faint">{{ game.title[0]|upper }}</div>
+              {% endif %}
+              <div>
+                <div class="font-medium text-fg">{{ game.title }}</div>
+                <div class="text-xs text-faint">{{ game.slug }}</div>
+              </div>
+            </div>
+          </td>
+          <td class="px-5 py-3 text-muted">{{ game.genre or '—' }}</td>
+          <td class="px-5 py-3">
+            <div class="flex flex-wrap gap-1">
+              {% for gp in game.platforms %}
+              <span class="chamfer-sm bg-overlay/5 px-2 py-0.5 text-[11px] text-muted">
+                {{ gp.platform.name }}{% if gp.edition %} · {{ gp.edition }}{% endif %}
+              </span>
+              {% else %}
+              <span class="text-xs text-faint">—</span>
+              {% endfor %}
+            </div>
+          </td>
+          <td class="px-5 py-3 text-muted">{{ game.developer or '—' }}</td>
+          <td class="px-5 py-3 text-muted">
+            {% if game.is_new_release %}
+            <span class="chamfer-sm bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-accent">Lançamento</span>
+            {% else %}
+            {{ game.release_date or '—' }}
+            {% endif %}
+          </td>
+          <td class="px-5 py-3">
+            <div class="flex items-center justify-end gap-2">
+              <a href="/admin/jogos/{{ game.id }}/editar"
+                 class="chamfer-sm border border-line/10 px-2.5 py-1 text-xs text-muted hover:bg-overlay/5">Editar</a>
+              <form method="post" action="/admin/jogos/{{ game.id }}/excluir"
+                    data-confirm-title="Excluir jogo"
+                    data-confirm-action="Excluir jogo"
+                    data-confirm="Excluir “{{ game.title }}” do catálogo? Guias, avaliações e itens de biblioteca associados também serão removidos.">
+                <button type="submit" class="chamfer-sm border border-danger/30 px-2.5 py-1 text-xs text-danger hover:bg-danger/10">Excluir</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="px-5 py-12 text-center">
+    {% if q %}
+    <p class="text-sm text-muted">Nenhum jogo encontrado para “{{ q }}”.</p>
+    <p class="mt-1 text-xs text-faint"><a href="/admin/jogos" class="text-brandink hover:text-fg">Limpar busca</a></p>
+    {% else %}
+    <p class="text-sm text-muted">Nenhum jogo no catálogo.</p>
+    <p class="mt-1 text-xs text-faint">Use <span class="chamfer-sm bg-overlay/5 px-1.5 py-0.5">+ Novo jogo</span> ou rode <code class="chamfer-sm bg-overlay/5 px-1.5 py-0.5">python -m app.seed</code>.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,60 @@
+{% extends "web/base.html" %}
+{% block title %}Catálogo de jogos — DetoNOTE{% endblock %}
+{% block description %}Explore o catálogo do DetoNOTE: busque jogos por título, plataforma ou gênero e encontre os detonados publicados.{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-6xl px-5 pt-12 sm:pt-16">
+  <h1 class="text-3xl font-bold tracking-tight text-fg sm:text-4xl">Catálogo de jogos</h1>
+  <p class="mt-3 max-w-2xl text-sm leading-relaxed text-muted">
+    Busque por título, filtre por plataforma ou gênero. Cada jogo tem sua página com os
+    detonados publicados e, no app, a sua biblioteca pessoal.
+  </p>
+
+  {# Filtros: HTMX troca apenas a grade de resultados abaixo. #}
+  <form id="catalog-filters"
+        class="mt-8 grid gap-3 sm:grid-cols-[1fr_auto_auto_auto_auto]"
+        hx-get="/jogos"
+        hx-target="#game-grid"
+        hx-swap="outerHTML"
+        hx-push-url="true"
+        hx-indicator="#catalog-spinner"
+        hx-trigger="keyup changed delay:300ms, change">
+    <div class="relative">
+      <input type="search" name="q" value="{{ q }}" placeholder="Buscar por título…"
+             class="chamfer-sm w-full border border-line/10 bg-surface px-4 py-2.5 text-sm text-fg placeholder:text-faint focus:border-brand focus:outline-none">
+    </div>
+
+    <select name="platform_id"
+            class="chamfer-sm border border-line/10 bg-surface px-3 py-2.5 text-sm text-fg focus:border-brand focus:outline-none">
+      <option value="">Todas as plataformas</option>
+      {% for platform in platforms %}
+      <option value="{{ platform.id }}" {% if selected_platform == platform.id %}selected{% endif %}>{{ platform.name }}</option>
+      {% endfor %}
+    </select>
+
+    <select name="genre"
+            class="chamfer-sm border border-line/10 bg-surface px-3 py-2.5 text-sm text-fg focus:border-brand focus:outline-none">
+      <option value="">Todos os gêneros</option>
+      {% for item in genres %}
+      <option value="{{ item }}" {% if selected_genre == item %}selected{% endif %}>{{ item }}</option>
+      {% endfor %}
+    </select>
+
+    <label class="chamfer-sm flex cursor-pointer items-center gap-2 border border-line/10 bg-surface px-3 py-2.5 text-sm text-muted">
+      <input type="checkbox" name="new_releases" value="true" class="accent-brand"
+             {% if new_releases_only %}checked{% endif %}>
+      Lançamentos
+    </label>
+
+    <a href="/jogos" class="chamfer-sm inline-flex items-center justify-center border border-line/10 bg-overlay/5 px-4 py-2.5 text-sm text-muted transition hover:bg-overlay/10">
+      Limpar
+    </a>
+  </form>
+
+  <div id="catalog-spinner" class="htmx-indicator mt-4 text-xs text-faint">Carregando…</div>
+
+  <div class="mt-6">
+    {% include "web/_game_grid.html" %}
+  </div>
+</section>
+{% endblock %}

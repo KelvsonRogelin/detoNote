@@ -1,0 +1,1060 @@
+"""Backoffice web (Jinja2 + HTMX) para gerenciar catálogo, jogos e guias."""
+
+import re
+import unicodedata
+from datetime import date
+from pathlib import Path
+from urllib.parse import urlencode
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.admin.deps import CurrentAdmin
+from app.admin.session import create_session_cookie
+from app.core.config import BASE_DIR, settings
+from app.core.security import verify_password
+from app.db.session import get_db
+from app.models import (
+    Game,
+    GameOffer,
+    GamePlatform,
+    Guide,
+    GuideSection,
+    GuideStatus,
+    GuideType,
+    Platform,
+    SpoilerLevel,
+    User,
+    UserGame,
+)
+
+TEMPLATES_DIR = Path(BASE_DIR) / "app" / "templates"
+templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+
+router = APIRouter(prefix="/admin", include_in_schema=False)
+
+LOGIN_URL = "/admin/login"
+GAMES_URL = "/admin/jogos"
+PLATFORMS_URL = "/admin/plataformas"
+MAX_COVER_BYTES = 5 * 1024 * 1024
+COVER_DIRECTORY = Path(BASE_DIR) / "app" / "static" / "img" / "games"
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _count(db: Session, model) -> int:
+    return db.scalar(select(func.count()).select_from(model)) or 0
+
+
+def _redirect(url: str, *, flash: str | None = None, level: str = "success") -> RedirectResponse:
+    """Redireciona (padrao POST/Redirect/GET) levando o aviso de retorno na query string.
+
+    O layout lê ``flash``/``level`` e exibe o aviso como toast; o parametro e
+    removido da URL pelo proprio front apos a exibicao.
+    """
+    if flash:
+        separator = "&" if "?" in url else "?"
+        url = f"{url}{separator}{urlencode({'flash': flash, 'level': level})}"
+    return RedirectResponse(url=url, status_code=303)
+
+
+def _clean(value: str | None) -> str | None:
+    """Normaliza campos opcionais de formulario: vazio vira None."""
+    if value is None:
+        return None
+    value = value.strip()
+    return value or None
+
+
+def _parse_date(value: str | None) -> date | None:
+    value = _clean(value)
+    if value is None:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def _parse_int(value: str | None) -> int | None:
+    value = _clean(value)
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        return None
+
+
+def _parse_price(value: str | None) -> int | None:
+    """Converte um preco digitado (ex.: "199,90" ou "R$ 1.234,56") em centavos."""
+    raw = _clean(value)
+    if raw is None:
+        return None
+    raw = raw.replace("R$", "").replace(" ", "")
+    if "," in raw:
+        raw = raw.replace(".", "").replace(",", ".")
+    try:
+        cents = round(float(raw) * 100)
+    except ValueError:
+        return None
+    return max(cents, 0)
+
+
+def _clean_currency(value: str | None) -> str:
+    """Codigo ISO de moeda (3 letras); cai para BRL quando invalido."""
+    raw = (_clean(value) or "BRL").upper()
+    return raw if len(raw) == 3 else "BRL"
+
+
+def _slugify(text: str) -> str:
+    normalized = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+    slug = re.sub(r"[^a-z0-9]+", "-", normalized.lower()).strip("-")
+    return slug or "jogo"
+
+
+def _unique_slug(db: Session, base: str, *, exclude_id: int | None = None) -> str:
+    """Gera um slug unico, acrescentando -2, -3... quando necessario."""
+    root = _slugify(base)
+    candidate, counter = root, 2
+    while True:
+        stmt = select(Game.id).where(Game.slug == candidate)
+        if exclude_id is not None:
+            stmt = stmt.where(Game.id != exclude_id)
+        if db.scalar(stmt) is None:
+            return candidate
+        candidate = f"{root}-{counter}"
+        counter += 1
+
+
+def _unique_guide_slug(db: Session, base: str, *, exclude_id: int | None = None) -> str:
+    root = _slugify(base)
+    candidate, counter = root, 2
+    while True:
+        stmt = select(Guide.id).where(Guide.slug == candidate)
+        if exclude_id is not None:
+            stmt = stmt.where(Guide.id != exclude_id)
+        if db.scalar(stmt) is None:
+            return candidate
+        candidate = f"{root}-{counter}"
+        counter += 1
+
+
+def _save_game_cover(upload: UploadFile | None) -> str | None:
+    """Valida e salva uma capa local com nome aleatorio e extensao confiavel."""
+    if upload is None or not upload.filename:
+        return None
+
+    content = upload.file.read(MAX_COVER_BYTES + 1)
+    if len(content) > MAX_COVER_BYTES:
+        raise ValueError("A imagem deve ter no máximo 5 MB.")
+
+    if content.startswith(b"\xff\xd8\xff"):
+        extension = "jpg"
+    elif content.startswith(b"\x89PNG\r\n\x1a\n"):
+        extension = "png"
+    elif len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+        extension = "webp"
+    else:
+        raise ValueError("Envie uma imagem JPG, PNG ou WebP válida.")
+
+    COVER_DIRECTORY.mkdir(parents=True, exist_ok=True)
+    filename = f"{uuid4().hex}.{extension}"
+    (COVER_DIRECTORY / filename).write_bytes(content)
+    return f"/static/img/games/{filename}"
+
+
+def _all_platforms(db: Session) -> list[Platform]:
+    return list(db.scalars(select(Platform).order_by(Platform.name)).all())
+
+
+def _sync_platforms(db: Session, game: Game, platform_ids: list[int]) -> None:
+    """Deixa as plataformas do jogo exatamente iguais as marcadas no formulario."""
+    desired = set(platform_ids)
+    current = {gp.platform_id: gp for gp in game.platforms}
+
+    for platform_id, link in current.items():
+        if platform_id not in desired:
+            db.delete(link)
+    for platform_id in desired - set(current):
+        db.add(GamePlatform(game_id=game.id, platform_id=platform_id))
+    db.flush()
+
+
+def _game_form_context(
+    db: Session,
+    *,
+    admin: User,
+    game: Game | None,
+    error: str | None = None,
+    form: dict | None = None,
+) -> dict:
+    form = form or {}
+    if "platform_ids" in form:
+        selected = set(form["platform_ids"])
+    elif game is not None:
+        selected = {gp.platform_id for gp in game.platforms}
+    else:
+        selected = set()
+
+    return {
+        "admin": admin,
+        "active": "games",
+        "game": game,
+        "all_platforms": _all_platforms(db),
+        "selected_platforms": selected,
+        "offers": game.offers if game is not None else [],
+        "error": error,
+        "form": form,
+    }
+
+
+def _guide_form_context(
+    db: Session,
+    *,
+    admin: User,
+    guide: Guide | None,
+    error: str | None = None,
+    form: dict | None = None,
+) -> dict:
+    form = form or {}
+    if "game_id" in form:
+        selected_game_id = _parse_int(form["game_id"])
+    else:
+        selected_game_id = guide.game_id if guide is not None else None
+    return {
+        "admin": admin,
+        "active": "guides",
+        "guide": guide,
+        "games": list(db.scalars(select(Game).order_by(Game.title)).all()),
+        "guide_types": list(GuideType),
+        "guide_statuses": list(GuideStatus),
+        "spoiler_levels": list(SpoilerLevel),
+        "selected_game_id": selected_game_id,
+        "error": error,
+        "form": form,
+    }
+
+
+def _reorder_guide_sections(
+    db: Session,
+    guide_id: int,
+    *,
+    moved: GuideSection | None = None,
+    requested_position: int | None = None,
+) -> None:
+    sections = list(
+        db.scalars(
+            select(GuideSection)
+            .where(GuideSection.guide_id == guide_id)
+            .order_by(GuideSection.position, GuideSection.id)
+        ).all()
+    )
+    if moved is not None:
+        sections = [section for section in sections if section.id != moved.id]
+        position = requested_position or len(sections) + 1
+        sections.insert(max(0, min(position - 1, len(sections))), moved)
+
+    for index, section in enumerate(sections, start=1):
+        section.position = -index
+    db.flush()
+    for index, section in enumerate(sections, start=1):
+        section.position = index
+
+
+# ---------------------------------------------------------------------------
+# Autenticacao
+# ---------------------------------------------------------------------------
+
+
+@router.get("/login", response_class=HTMLResponse)
+def login_form(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "admin/login.html", {"error": None})
+
+
+@router.post("/login", response_class=HTMLResponse)
+def login_submit(
+    request: Request,
+    email: str = Form(...),
+    password: str = Form(...),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    user = db.scalar(select(User).where(User.email == email.strip().lower()))
+
+    if user is None or not verify_password(password, user.password_hash) or not user.is_admin:
+        return templates.TemplateResponse(
+            request,
+            "admin/login.html",
+            {"error": "Credenciais inválidas ou usuário sem acesso ao backoffice."},
+            status_code=401,
+        )
+
+    response = RedirectResponse(url="/admin", status_code=303)
+    response.set_cookie(
+        key=settings.session_cookie_name,
+        value=create_session_cookie(user.id),
+        httponly=True,
+        samesite="lax",
+        secure=not settings.debug,
+        max_age=60 * 60 * 12,
+    )
+    return response
+
+
+@router.post("/logout")
+def logout() -> RedirectResponse:
+    response = RedirectResponse(url=LOGIN_URL, status_code=303)
+    response.delete_cookie(settings.session_cookie_name)
+    return response
+
+
+# ---------------------------------------------------------------------------
+# Dashboard
+# ---------------------------------------------------------------------------
+
+
+@router.get("", response_class=HTMLResponse)
+@router.get("/", response_class=HTMLResponse)
+def dashboard(request: Request, admin: CurrentAdmin, db: Session = Depends(get_db)) -> HTMLResponse:
+    recent_games = db.scalars(select(Game).order_by(Game.created_at.desc(), Game.id.desc()).limit(5)).all()
+
+    context = {
+        "admin": admin,
+        "active": "dashboard",
+        "stats": {
+            "games": _count(db, Game),
+            "platforms": _count(db, Platform),
+            "guides": _count(db, Guide),
+            "published_guides": db.scalar(
+                select(func.count()).select_from(Guide).where(Guide.status == GuideStatus.PUBLISHED)
+            )
+            or 0,
+            "users": _count(db, User),
+            "library_entries": _count(db, UserGame),
+        },
+        "recent_games": recent_games,
+    }
+    return templates.TemplateResponse(request, "admin/dashboard.html", context)
+
+
+# ---------------------------------------------------------------------------
+# Catalogo: jogos
+# ---------------------------------------------------------------------------
+
+
+@router.get("/jogos", response_class=HTMLResponse)
+def games_page(
+    request: Request,
+    admin: CurrentAdmin,
+    q: str = "",
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    term = _clean(q)
+    stmt = select(Game).order_by(Game.title)
+    if term:
+        stmt = stmt.where(func.lower(Game.title).like(f"%{term.lower()}%"))
+
+    games = db.scalars(stmt.limit(200)).all()
+    return templates.TemplateResponse(
+        request,
+        "admin/games.html",
+        {"admin": admin, "active": "games", "games": games, "q": term or ""},
+    )
+
+
+@router.get("/jogos/novo", response_class=HTMLResponse)
+def game_new_form(request: Request, admin: CurrentAdmin, db: Session = Depends(get_db)) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request, "admin/game_form.html", _game_form_context(db, admin=admin, game=None)
+    )
+
+
+@router.post("/jogos/novo", response_class=HTMLResponse)
+def game_create(
+    request: Request,
+    admin: CurrentAdmin,
+    title: str = Form(...),
+    slug: str = Form(""),
+    genre: str = Form(""),
+    developer: str = Form(""),
+    publisher: str = Form(""),
+    cover_url: str = Form(""),
+    cover_file: UploadFile | None = File(None),
+    release_date: str = Form(""),
+    is_new_release: str | None = Form(None),
+    description: str = Form(""),
+    platform_ids: list[int] = Form(default=[]),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    if not title.strip():
+        return templates.TemplateResponse(
+            request,
+            "admin/game_form.html",
+            _game_form_context(
+                db,
+                admin=admin,
+                game=None,
+                error="O título é obrigatório.",
+                form={
+                    "title": title,
+                    "slug": slug,
+                    "genre": genre,
+                    "developer": developer,
+                    "publisher": publisher,
+                    "cover_url": cover_url,
+                    "is_new_release": is_new_release == "on",
+                    "release_date": release_date,
+                    "description": description,
+                    "platform_ids": platform_ids,
+                },
+            ),
+            status_code=400,
+        )
+
+    try:
+        uploaded_cover = _save_game_cover(cover_file)
+    except ValueError as error:
+        return templates.TemplateResponse(
+            request,
+            "admin/game_form.html",
+            _game_form_context(
+                db,
+                admin=admin,
+                game=None,
+                error=str(error),
+                form={
+                    "title": title,
+                    "slug": slug,
+                    "genre": genre,
+                    "developer": developer,
+                    "publisher": publisher,
+                    "cover_url": cover_url,
+                    "is_new_release": is_new_release == "on",
+                    "release_date": release_date,
+                    "description": description,
+                    "platform_ids": platform_ids,
+                },
+            ),
+            status_code=400,
+        )
+
+    game = Game(
+        title=title.strip(),
+        slug=_unique_slug(db, slug or title),
+        genre=_clean(genre),
+        developer=_clean(developer),
+        publisher=_clean(publisher),
+        cover_url=uploaded_cover or _clean(cover_url),
+        release_date=_parse_date(release_date),
+        is_new_release=is_new_release == "on",
+        description=_clean(description),
+    )
+    db.add(game)
+    db.flush()
+    _sync_platforms(db, game, platform_ids)
+    db.commit()
+    return _redirect(GAMES_URL, flash="Jogo cadastrado com sucesso.")
+
+
+@router.get("/jogos/{game_id}/editar", response_class=HTMLResponse)
+def game_edit_form(
+    game_id: int,
+    request: Request,
+    admin: CurrentAdmin,
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    game = db.get(Game, game_id)
+    if game is None:
+        return RedirectResponse(url=GAMES_URL, status_code=303)
+    return templates.TemplateResponse(
+        request, "admin/game_form.html", _game_form_context(db, admin=admin, game=game)
+    )
+
+
+@router.post("/jogos/{game_id}/editar", response_class=HTMLResponse)
+def game_update(
+    game_id: int,
+    request: Request,
+    admin: CurrentAdmin,
+    title: str = Form(...),
+    slug: str = Form(""),
+    genre: str = Form(""),
+    developer: str = Form(""),
+    publisher: str = Form(""),
+    cover_url: str = Form(""),
+    cover_file: UploadFile | None = File(None),
+    release_date: str = Form(""),
+    is_new_release: str | None = Form(None),
+    description: str = Form(""),
+    platform_ids: list[int] = Form(default=[]),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    game = db.get(Game, game_id)
+    if game is None:
+        return RedirectResponse(url=GAMES_URL, status_code=303)
+
+    if not title.strip():
+        return templates.TemplateResponse(
+            request,
+            "admin/game_form.html",
+            _game_form_context(
+                db,
+                admin=admin,
+                game=game,
+                error="O título é obrigatório.",
+                form={
+                    "title": title,
+                    "slug": slug,
+                    "genre": genre,
+                    "developer": developer,
+                    "publisher": publisher,
+                    "cover_url": cover_url,
+                    "is_new_release": is_new_release == "on",
+                    "release_date": release_date,
+                    "description": description,
+                    "platform_ids": platform_ids,
+                },
+            ),
+            status_code=400,
+        )
+
+    try:
+        uploaded_cover = _save_game_cover(cover_file)
+    except ValueError as error:
+        return templates.TemplateResponse(
+            request,
+            "admin/game_form.html",
+            _game_form_context(
+                db,
+                admin=admin,
+                game=game,
+                error=str(error),
+                form={
+                    "title": title,
+                    "slug": slug,
+                    "genre": genre,
+                    "developer": developer,
+                    "publisher": publisher,
+                    "cover_url": cover_url,
+                    "is_new_release": is_new_release == "on",
+                    "release_date": release_date,
+                    "description": description,
+                    "platform_ids": platform_ids,
+                },
+            ),
+            status_code=400,
+        )
+
+    game.title = title.strip()
+    game.slug = _unique_slug(db, slug or title, exclude_id=game.id)
+    game.genre = _clean(genre)
+    game.developer = _clean(developer)
+    game.publisher = _clean(publisher)
+    game.cover_url = uploaded_cover or _clean(cover_url)
+    game.release_date = _parse_date(release_date)
+    game.is_new_release = is_new_release == "on"
+    game.description = _clean(description)
+    _sync_platforms(db, game, platform_ids)
+    db.commit()
+    return _redirect(GAMES_URL, flash="Alterações do jogo salvas com sucesso.")
+
+
+@router.post("/jogos/{game_id}/excluir")
+def game_delete(
+    game_id: int,
+    admin: CurrentAdmin,
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    game = db.get(Game, game_id)
+    if game is not None:
+        db.delete(game)
+        db.commit()
+        return _redirect(GAMES_URL, flash="Jogo excluído.")
+    return _redirect(GAMES_URL, flash="Jogo não encontrado.", level="error")
+
+
+# ---------------------------------------------------------------------------
+# Catalogo: ofertas de afiliado
+# ---------------------------------------------------------------------------
+
+
+@router.post("/jogos/{game_id}/ofertas")
+def offer_create(
+    game_id: int,
+    admin: CurrentAdmin,
+    store: str = Form(...),
+    url: str = Form(...),
+    price: str = Form(""),
+    currency: str = Form("BRL"),
+    platform_id: str = Form(""),
+    edition: str = Form(""),
+    position: str = Form("0"),
+    is_active: str | None = Form(None),
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    game = db.get(Game, game_id)
+    if game is None:
+        return RedirectResponse(url=GAMES_URL, status_code=303)
+
+    store, url = store.strip(), url.strip()
+    if store and url:
+        db.add(
+            GameOffer(
+                game_id=game.id,
+                store=store,
+                url=url,
+                price_cents=_parse_price(price),
+                currency=_clean_currency(currency),
+                platform_id=_parse_int(platform_id),
+                edition=_clean(edition),
+                position=_parse_int(position) or 0,
+                is_active=is_active == "on",
+            )
+        )
+        db.commit()
+        return _redirect(f"{GAMES_URL}/{game.id}/editar", flash="Oferta adicionada.")
+    return _redirect(
+        f"{GAMES_URL}/{game.id}/editar",
+        flash="Informe a loja e a URL de afiliado da oferta.",
+        level="error",
+    )
+
+
+@router.post("/ofertas/{offer_id}/editar")
+def offer_update(
+    offer_id: int,
+    admin: CurrentAdmin,
+    store: str = Form(...),
+    url: str = Form(...),
+    price: str = Form(""),
+    currency: str = Form("BRL"),
+    platform_id: str = Form(""),
+    edition: str = Form(""),
+    position: str = Form("0"),
+    is_active: str | None = Form(None),
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    offer = db.get(GameOffer, offer_id)
+    if offer is None:
+        return RedirectResponse(url=GAMES_URL, status_code=303)
+
+    offer.store = store.strip() or offer.store
+    offer.url = url.strip() or offer.url
+    offer.price_cents = _parse_price(price)
+    offer.currency = _clean_currency(currency)
+    offer.platform_id = _parse_int(platform_id)
+    offer.edition = _clean(edition)
+    offer.position = _parse_int(position) or 0
+    offer.is_active = is_active == "on"
+    db.commit()
+    return _redirect(f"{GAMES_URL}/{offer.game_id}/editar", flash="Oferta atualizada.")
+
+
+@router.post("/ofertas/{offer_id}/excluir")
+def offer_delete(
+    offer_id: int,
+    admin: CurrentAdmin,
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    offer = db.get(GameOffer, offer_id)
+    if offer is None:
+        return RedirectResponse(url=GAMES_URL, status_code=303)
+    game_id = offer.game_id
+    db.delete(offer)
+    db.commit()
+    return _redirect(f"{GAMES_URL}/{game_id}/editar", flash="Oferta removida.")
+
+
+# ---------------------------------------------------------------------------
+# Catalogo: plataformas
+# ---------------------------------------------------------------------------
+
+
+@router.get("/plataformas", response_class=HTMLResponse)
+def platforms_page(request: Request, admin: CurrentAdmin, db: Session = Depends(get_db)) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request,
+        "admin/platforms.html",
+        {"admin": admin, "active": "platforms", "platforms": _all_platforms(db), "error": None},
+    )
+
+
+@router.post("/plataformas", response_class=HTMLResponse)
+def platform_create(
+    request: Request,
+    admin: CurrentAdmin,
+    name: str = Form(...),
+    manufacturer: str = Form(""),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    name = name.strip()
+    if not name:
+        return templates.TemplateResponse(
+            request,
+            "admin/platforms.html",
+            {
+                "admin": admin,
+                "active": "platforms",
+                "platforms": _all_platforms(db),
+                "error": "O nome da plataforma é obrigatório.",
+            },
+            status_code=400,
+        )
+
+    if db.scalar(select(Platform.id).where(func.lower(Platform.name) == name.lower())) is not None:
+        return templates.TemplateResponse(
+            request,
+            "admin/platforms.html",
+            {
+                "admin": admin,
+                "active": "platforms",
+                "platforms": _all_platforms(db),
+                "error": "Já existe uma plataforma com esse nome.",
+            },
+            status_code=409,
+        )
+
+    db.add(Platform(name=name, manufacturer=_clean(manufacturer)))
+    db.commit()
+    return _redirect(PLATFORMS_URL, flash="Plataforma cadastrada com sucesso.")
+
+
+@router.post("/plataformas/{platform_id}/excluir")
+def platform_delete(
+    platform_id: int,
+    admin: CurrentAdmin,
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    platform = db.get(Platform, platform_id)
+    if platform is not None:
+        db.delete(platform)
+        db.commit()
+        return _redirect(PLATFORMS_URL, flash="Plataforma excluída.")
+    return _redirect(PLATFORMS_URL, flash="Plataforma não encontrada.", level="error")
+
+
+# ---------------------------------------------------------------------------
+# Guias e etapas
+# ---------------------------------------------------------------------------
+
+
+@router.get("/guias", response_class=HTMLResponse)
+def guides_page(
+    request: Request,
+    admin: CurrentAdmin,
+    q: str = "",
+    guide_status: str = "",
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    term = _clean(q)
+    status_value = _clean(guide_status)
+    stmt = select(Guide).join(Game)
+    if term:
+        like = f"%{term.lower()}%"
+        stmt = stmt.where(
+            func.lower(Guide.title).like(like) | func.lower(Game.title).like(like)
+        )
+    if status_value:
+        try:
+            stmt = stmt.where(Guide.status == GuideStatus(status_value))
+        except ValueError:
+            status_value = None
+    guides = db.scalars(stmt.order_by(Guide.updated_at.desc(), Guide.id.desc()).limit(200)).all()
+    return templates.TemplateResponse(
+        request,
+        "admin/guides.html",
+        {
+            "admin": admin,
+            "active": "guides",
+            "guides": guides,
+            "q": term or "",
+            "selected_status": status_value or "",
+            "guide_statuses": list(GuideStatus),
+        },
+    )
+
+
+@router.get("/guias/novo", response_class=HTMLResponse)
+def guide_new_form(
+    request: Request,
+    admin: CurrentAdmin,
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request,
+        "admin/guide_form.html",
+        _guide_form_context(db, admin=admin, guide=None),
+    )
+
+
+@router.post("/guias/novo", response_class=HTMLResponse)
+def guide_create(
+    request: Request,
+    admin: CurrentAdmin,
+    game_id: int = Form(...),
+    title: str = Form(...),
+    slug: str = Form(""),
+    guide_type: str = Form("walkthrough"),
+    summary: str = Form(""),
+    spoiler_level: str = Form("none"),
+    guide_status: str = Form("draft"),
+    source: str = Form(""),
+    license: str = Form(""),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    form = {
+        "game_id": str(game_id),
+        "title": title,
+        "slug": slug,
+        "type": guide_type,
+        "summary": summary,
+        "spoiler_level": spoiler_level,
+        "status": guide_status,
+        "source": source,
+        "license": license,
+    }
+    game = db.get(Game, game_id)
+    try:
+        parsed_type = GuideType(guide_type)
+        parsed_spoilers = SpoilerLevel(spoiler_level)
+        parsed_status = GuideStatus(guide_status)
+    except ValueError:
+        parsed_type, parsed_spoilers, parsed_status = (
+            GuideType.WALKTHROUGH,
+            SpoilerLevel.NONE,
+            GuideStatus.DRAFT,
+        )
+        error = "Selecione valores válidos para tipo, spoilers e status."
+    else:
+        error = None
+
+    if game is None:
+        error = "Selecione um jogo do catálogo."
+    elif not title.strip():
+        error = "O título é obrigatório."
+
+    if error:
+        return templates.TemplateResponse(
+            request,
+            "admin/guide_form.html",
+            _guide_form_context(db, admin=admin, guide=None, error=error, form=form),
+            status_code=400,
+        )
+
+    guide = Guide(
+        game_id=game_id,
+        author_id=admin.id,
+        title=title.strip(),
+        slug=_unique_guide_slug(db, slug or title),
+        type=parsed_type,
+        summary=_clean(summary),
+        spoiler_level=parsed_spoilers,
+        status=parsed_status,
+        source=_clean(source),
+        license=_clean(license),
+    )
+    db.add(guide)
+    db.commit()
+    return _redirect(f"/admin/guias/{guide.id}/editar", flash="Guia criado com sucesso.")
+
+
+@router.get("/guias/{guide_id}/editar", response_class=HTMLResponse)
+def guide_edit_form(
+    guide_id: int,
+    request: Request,
+    admin: CurrentAdmin,
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    guide = db.get(Guide, guide_id)
+    if guide is None:
+        return RedirectResponse(url="/admin/guias", status_code=303)
+    return templates.TemplateResponse(
+        request,
+        "admin/guide_form.html",
+        _guide_form_context(db, admin=admin, guide=guide),
+    )
+
+
+@router.post("/guias/{guide_id}/editar", response_class=HTMLResponse)
+def guide_update(
+    guide_id: int,
+    request: Request,
+    admin: CurrentAdmin,
+    game_id: int = Form(...),
+    title: str = Form(...),
+    slug: str = Form(""),
+    guide_type: str = Form("walkthrough"),
+    summary: str = Form(""),
+    spoiler_level: str = Form("none"),
+    guide_status: str = Form("draft"),
+    source: str = Form(""),
+    license: str = Form(""),
+    db: Session = Depends(get_db),
+) -> Response:
+    guide = db.get(Guide, guide_id)
+    if guide is None:
+        return RedirectResponse(url="/admin/guias", status_code=303)
+
+    form = {
+        "game_id": str(game_id),
+        "title": title,
+        "slug": slug,
+        "type": guide_type,
+        "summary": summary,
+        "spoiler_level": spoiler_level,
+        "status": guide_status,
+        "source": source,
+        "license": license,
+    }
+    game = db.get(Game, game_id)
+    try:
+        parsed_type = GuideType(guide_type)
+        parsed_spoilers = SpoilerLevel(spoiler_level)
+        parsed_status = GuideStatus(guide_status)
+    except ValueError:
+        parsed_type, parsed_spoilers, parsed_status = (
+            GuideType.WALKTHROUGH,
+            SpoilerLevel.NONE,
+            GuideStatus.DRAFT,
+        )
+        error = "Selecione valores válidos para tipo, spoilers e status."
+    else:
+        error = None
+
+    if game is None:
+        error = "Selecione um jogo do catálogo."
+    elif not title.strip():
+        error = "O título é obrigatório."
+
+    if error:
+        return templates.TemplateResponse(
+            request,
+            "admin/guide_form.html",
+            _guide_form_context(db, admin=admin, guide=guide, error=error, form=form),
+            status_code=400,
+        )
+
+    guide.game_id = game_id
+    guide.title = title.strip()
+    guide.slug = _unique_guide_slug(db, slug or title, exclude_id=guide.id)
+    guide.type = parsed_type
+    guide.summary = _clean(summary)
+    guide.spoiler_level = parsed_spoilers
+    guide.status = parsed_status
+    guide.source = _clean(source)
+    guide.license = _clean(license)
+    guide.author_id = admin.id
+    db.commit()
+    return _redirect(f"/admin/guias/{guide.id}/editar", flash="Guia atualizado com sucesso.")
+
+
+@router.post("/guias/{guide_id}/excluir")
+def guide_delete(
+    guide_id: int,
+    admin: CurrentAdmin,
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    guide = db.get(Guide, guide_id)
+    if guide is not None:
+        db.delete(guide)
+        db.commit()
+        return _redirect("/admin/guias", flash="Guia excluído.")
+    return _redirect("/admin/guias", flash="Guia não encontrado.", level="error")
+
+
+@router.post("/guias/{guide_id}/secoes")
+def guide_section_create(
+    guide_id: int,
+    admin: CurrentAdmin,
+    title: str = Form(...),
+    content: str = Form(...),
+    position: str = Form(""),
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    guide = db.get(Guide, guide_id)
+    if guide is None or not title.strip() or not content.strip():
+        return _redirect(
+            f"/admin/guias/{guide_id}/editar",
+            flash="Informe o título e o conteúdo da seção.",
+            level="error",
+        )
+
+    current_positions = db.scalars(
+        select(GuideSection.position).where(GuideSection.guide_id == guide_id)
+    ).all()
+    section = GuideSection(
+        guide_id=guide_id,
+        title=title.strip(),
+        position=max(current_positions, default=0) + 1,
+        content=content.strip(),
+    )
+    db.add(section)
+    db.flush()
+    _reorder_guide_sections(
+        db,
+        guide_id,
+        moved=section,
+        requested_position=_parse_int(position),
+    )
+    db.commit()
+    return _redirect(f"/admin/guias/{guide_id}/editar", flash="Seção adicionada.")
+
+
+@router.post("/guias/{guide_id}/secoes/{section_id}/editar")
+def guide_section_update(
+    guide_id: int,
+    section_id: int,
+    admin: CurrentAdmin,
+    title: str = Form(...),
+    content: str = Form(...),
+    position: str = Form(""),
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    section = db.get(GuideSection, section_id)
+    if section is None or section.guide_id != guide_id:
+        return _redirect(
+            f"/admin/guias/{guide_id}/editar",
+            flash="Seção não encontrada.",
+            level="error",
+        )
+    if not title.strip() or not content.strip():
+        return _redirect(
+            f"/admin/guias/{guide_id}/editar",
+            flash="Informe o título e o conteúdo da seção.",
+            level="error",
+        )
+
+    section.title = title.strip()
+    section.content = content.strip()
+    _reorder_guide_sections(
+        db,
+        guide_id,
+        moved=section,
+        requested_position=_parse_int(position),
+    )
+    db.commit()
+    return _redirect(f"/admin/guias/{guide_id}/editar", flash="Seção atualizada.")
+
+
+@router.post("/guias/{guide_id}/secoes/{section_id}/excluir")
+def guide_section_delete(
+    guide_id: int,
+    section_id: int,
+    admin: CurrentAdmin,
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    section = db.get(GuideSection, section_id)
+    if section is not None and section.guide_id == guide_id:
+        db.delete(section)
+        db.flush()
+        _reorder_guide_sections(db, guide_id)
+        db.commit()
+        return _redirect(f"/admin/guias/{guide_id}/editar", flash="Seção excluída.")
+    return _redirect(f"/admin/guias/{guide_id}/editar", flash="Seção não encontrada.", level="error")

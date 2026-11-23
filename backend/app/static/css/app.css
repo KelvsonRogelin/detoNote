@@ -1,0 +1,253 @@
+/* DetoNOTE - identidade visual "HUD de Console" (direcao B).
+   Grafite quase preto, lima acido como cor de acao, coral como acento,
+   cantos chanfrados (clip-path) e rotulos em mono caixa alta.
+
+   Os templates usam classes semanticas (bg-canvas, bg-surface, text-fg,
+   text-muted, border-line, bg-overlay) que apontam para estas variaveis,
+   entao o tema claro/escuro troca apenas alternando a classe .dark no <html>.
+   As cores ficam em triplas RGB (para funcionar com rgb(var(--x) / <alpha>)). */
+
+:root {
+  color-scheme: light;
+  /* claro */
+  --c-canvas: 237 240 234;      /* #EDF0EA */
+  --c-surface: 255 255 255;     /* #FFFFFF */
+  --c-elevated: 227 232 223;    /* #E3E8DF */
+  --c-line: 14 18 22;           /* base de rgba(14,18,22,.13) */
+  --c-line-strong: 14 18 22;    /* base de rgba(14,18,22,.24) */
+  --c-overlay: 14 18 22;
+  --c-fg: 14 18 22;             /* #0E1216 */
+  --c-muted: 92 102 116;        /* #5C6674 */
+  --c-faint: 122 132 144;
+  --c-brand: 198 242 78;        /* #C6F24E */
+  --c-brand-soft: 158 208 31;   /* #9ED01F */
+  --c-brand-deep: 158 208 31;   /* #9ED01F */
+  --c-brand-text: 107 140 0;    /* #6B8C00 */
+  --c-on-brand: 12 14 17;       /* #0C0E11 */
+  --c-accent: 216 69 31;        /* #D8451F */
+  --c-danger: 200 30 69;        /* #C81E45 */
+  --c-success: 21 133 91;       /* #15855B */
+  --c-warning: 154 100 0;       /* #9A6400 */
+  --c-info: 92 102 116;
+
+  --chamfer: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+  --chamfer-sm: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 9px 100%, 0 calc(100% - 9px));
+
+  --font-ui: 'Chakra Petch', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-label: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.dark {
+  color-scheme: dark;
+  /* escuro */
+  --c-canvas: 12 14 17;         /* #0C0E11 */
+  --c-surface: 20 24 29;        /* #14181D */
+  --c-elevated: 29 35 43;       /* #1D232B */
+  --c-line: 255 255 255;        /* base de rgba(255,255,255,.10) */
+  --c-line-strong: 255 255 255; /* base de rgba(255,255,255,.20) */
+  --c-overlay: 255 255 255;
+  --c-fg: 233 238 244;          /* #E9EEF4 */
+  --c-muted: 135 146 162;       /* #8792A2 */
+  --c-faint: 107 118 134;
+  --c-brand: 198 242 78;        /* #C6F24E */
+  --c-brand-soft: 158 208 31;   /* #9ED01F */
+  --c-brand-deep: 158 208 31;   /* #9ED01F */
+  --c-brand-text: 198 242 78;   /* #C6F24E */
+  --c-on-brand: 12 14 17;       /* #0C0E11 */
+  --c-accent: 255 107 74;       /* #FF6B4A */
+  --c-danger: 255 77 109;       /* #FF4D6D */
+  --c-success: 61 220 151;      /* #3DDC97 */
+  --c-warning: 255 176 32;      /* #FFB020 */
+  --c-info: 135 146 162;
+}
+
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: rgb(var(--c-canvas));
+  font-family: var(--font-ui);
+}
+
+/* Cromatismo de marca discreto no topo (substitui o glow radial "de IA"). */
+body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 52px;
+  height: 2px;
+  background: rgb(var(--c-brand));
+  z-index: 60;
+  pointer-events: none;
+}
+
+/* Geometria da marca: cantos chanfrados no lugar de arredondados. */
+.chamfer {
+  clip-path: var(--chamfer);
+}
+
+.chamfer-sm {
+  clip-path: var(--chamfer-sm);
+}
+
+/* Rotulos e numeros: mono, caixa alta, espacados. */
+.lbl {
+  font-family: var(--font-label);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.num {
+  font-family: var(--font-label);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Quadrado do simbolo: marca chapada (lima com texto grafite). */
+.brand-mark {
+  display: grid;
+  place-items: center;
+  background: rgb(var(--c-brand));
+  color: rgb(var(--c-on-brand));
+  font-weight: 700;
+}
+
+/* Rolagem discreta, coerente com o tema atual. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgb(var(--c-line) / 0.16);
+  border-radius: 0;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(var(--c-line) / 0.28);
+}
+
+/* Acessibilidade: foco visivel para navegacao por teclado (borda da marca). */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid rgb(var(--c-brand));
+  outline-offset: 2px;
+}
+
+code {
+  font-family: var(--font-label);
+  font-size: 0.8125rem;
+}
+
+/* Trilha de progresso em marcos (progresso ancorado A') ------------------- */
+.prog-track {
+  display: flex;
+  gap: 3px;
+}
+
+.seg {
+  flex: 1;
+  height: 11px;
+  background: rgb(var(--c-elevated));
+  border: 1px solid rgb(var(--c-line) / 0.14);
+  clip-path: var(--chamfer-sm);
+}
+
+.seg.on {
+  background: rgb(var(--c-brand));
+  border-color: rgb(var(--c-brand));
+}
+
+/* Seletor de marcos: substitui o slider/input numerico. */
+.picker {
+  display: flex;
+  gap: 3px;
+  width: 100%;
+}
+
+.picker .pick {
+  position: relative;
+  flex: 1;
+  cursor: pointer;
+}
+
+.picker .pick input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.picker .pick span {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  padding: 11px 4px;
+  text-align: center;
+  line-height: 1.35;
+  font-family: var(--font-label);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: rgb(var(--c-elevated));
+  color: rgb(var(--c-muted));
+  border: 1px solid rgb(var(--c-line) / 0.14);
+  clip-path: var(--chamfer-sm);
+}
+
+.picker .pick input:checked + span {
+  background: rgb(var(--c-brand));
+  color: rgb(var(--c-on-brand));
+  border-color: rgb(var(--c-brand));
+}
+
+.picker .pick input:focus-visible + span {
+  outline: 2px solid rgb(var(--c-brand));
+  outline-offset: 2px;
+}
+
+/* Painel da platina: marco separado do progresso. */
+.plat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 11px 13px;
+  border: 1px solid rgb(var(--c-line) / 0.14);
+  background: rgb(var(--c-elevated));
+}
+
+/* Seletor de tema --------------------------------------------------------- */
+[data-theme-menu] {
+  display: none;
+}
+
+[data-theme-menu].is-open {
+  display: block;
+}
+
+[data-theme-option][data-active="true"] {
+  background-color: rgb(var(--c-brand) / 0.16);
+  color: rgb(var(--c-fg));
+}

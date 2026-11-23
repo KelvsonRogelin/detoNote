@@ -1,0 +1,38 @@
+{% extends "web/base.html" %}
+{% block title %}Entrar — DetoNOTE{% endblock %}
+{% block description %}Entre na sua conta DetoNOTE para acessar sua biblioteca e acompanhar seus jogos.{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-md px-5 py-16">
+  <h1 class="text-2xl font-bold tracking-tight text-fg">Entrar na sua conta</h1>
+  <p class="mt-2 text-sm text-muted">
+    Use a mesma conta do app — sua biblioteca aparece aqui igual.
+  </p>
+
+  {% if error %}
+  <div class="chamfer-sm mt-6 border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">{{ error }}</div>
+  {% endif %}
+
+  <form method="post" action="/entrar" class="mt-6 space-y-4">
+    <input type="hidden" name="next" value="{{ next or '' }}">
+    <div>
+      <label for="email" class="lbl text-muted">E-mail</label>
+      <input id="email" type="email" name="email" required autocomplete="email" value="{{ email or '' }}"
+             class="chamfer-sm mt-1.5 w-full border border-line/10 bg-surface px-4 py-2.5 text-sm text-fg placeholder:text-faint focus:border-brand focus:outline-none">
+    </div>
+    <div>
+      <label for="password" class="lbl text-muted">Senha</label>
+      <input id="password" type="password" name="password" required autocomplete="current-password"
+             class="chamfer-sm mt-1.5 w-full border border-line/10 bg-surface px-4 py-2.5 text-sm text-fg focus:border-brand focus:outline-none">
+    </div>
+    <button type="submit" class="chamfer-sm w-full bg-brand px-5 py-2.5 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
+      Entrar
+    </button>
+  </form>
+
+  <p class="mt-6 text-sm text-muted">
+    Não tem conta?
+    <a href="/criar-conta{% if next %}?next={{ next }}{% endif %}" class="font-medium text-brandink hover:underline">Criar conta</a>
+  </p>
+</section>
+{% endblock %}

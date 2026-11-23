@@ -1,0 +1,17 @@
+{% extends "web/base.html" %}
+{% block title %}Página não encontrada — DetoNOTE{% endblock %}
+
+{% block content %}
+<section class="mx-auto flex max-w-2xl flex-col items-center px-5 py-24 text-center">
+  <span class="chamfer grid h-14 w-14 place-items-center bg-brand/15 text-2xl font-bold text-brandink">404</span>
+  <h1 class="mt-6 text-2xl font-bold text-fg">Não encontramos esta página</h1>
+  <p class="mt-3 text-sm text-muted">
+    O link pode ter mudado ou o conteúdo não está mais disponível.
+  </p>
+  <div class="mt-8 flex flex-wrap justify-center gap-3">
+    <a href="/" class="chamfer-sm bg-brand px-5 py-2.5 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">Voltar ao início</a>
+    <a href="/jogos" class="chamfer-sm border border-line/10 bg-overlay/5 px-5 py-2.5 text-sm font-semibold text-fg transition hover:bg-overlay/10">Ver o catálogo</a>
+    <a href="/guias" class="chamfer-sm border border-line/10 bg-overlay/5 px-5 py-2.5 text-sm font-semibold text-fg transition hover:bg-overlay/10">Ver detonados</a>
+  </div>
+</section>
+{% endblock %}

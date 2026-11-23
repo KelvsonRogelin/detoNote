@@ -1,0 +1,245 @@
+{% extends "admin/base.html" %}
+{% set is_edit = game is not none %}
+{% set f = form or {} %}
+{% block title %}{{ 'Editar jogo' if is_edit else 'Novo jogo' }} — DetoNOTE Backoffice{% endblock %}
+{% block heading %}{{ 'Editar jogo' if is_edit else 'Novo jogo' }}{% endblock %}
+{% block subheading %}{{ game.title if is_edit else 'Cadastrar um jogo no catálogo' }}{% endblock %}
+
+{% block content %}
+{% set title_value = f['title'] if 'title' in f else (game.title if game else '') %}
+{% set slug_value = f['slug'] if 'slug' in f else (game.slug if game else '') %}
+{% set genre_value = f['genre'] if 'genre' in f else ((game.genre or '') if game else '') %}
+{% set developer_value = f['developer'] if 'developer' in f else ((game.developer or '') if game else '') %}
+{% set publisher_value = f['publisher'] if 'publisher' in f else ((game.publisher or '') if game else '') %}
+{% set cover_value = f['cover_url'] if 'cover_url' in f else ((game.cover_url or '') if game else '') %}
+{% set release_value = f['release_date'] if 'release_date' in f else ((game.release_date or '') if game else '') %}
+{% set is_new_release_value = f.get('is_new_release', game.is_new_release if game else false) %}
+{% set description_value = f['description'] if 'description' in f else ((game.description or '') if game else '') %}
+
+{% set field_class = "chamfer-sm w-full border border-line/10 bg-canvas px-3 py-2 text-sm text-fg placeholder:text-faint focus:border-brand focus:outline-none" %}
+{% set label_class = "lbl mb-1 block text-muted" %}
+
+<section class="chamfer max-w-3xl border border-line/5 bg-surface">
+  <form method="post" enctype="multipart/form-data"
+        action="{{ '/admin/jogos/' ~ game.id ~ '/editar' if is_edit else '/admin/jogos/novo' }}"
+        class="space-y-5 p-5">
+
+    {% if error %}
+    <div class="chamfer-sm border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{{ error }}</div>
+    {% endif %}
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div class="sm:col-span-2">
+        <label class="{{ label_class }}" for="title">Título *</label>
+        <input class="{{ field_class }}" id="title" name="title" required maxlength="200" value="{{ title_value }}" placeholder="Ex.: Hollow Knight">
+      </div>
+
+      <div>
+        <label class="{{ label_class }}" for="slug">Slug (opcional)</label>
+        <input class="{{ field_class }}" id="slug" name="slug" maxlength="220" value="{{ slug_value }}" placeholder="gerado a partir do título">
+      </div>
+
+      <div>
+        <label class="{{ label_class }}" for="genre">Gênero</label>
+        <input class="{{ field_class }}" id="genre" name="genre" maxlength="80" value="{{ genre_value }}" placeholder="Ex.: Metroidvania">
+      </div>
+
+      <div>
+        <label class="{{ label_class }}" for="developer">Desenvolvedora</label>
+        <input class="{{ field_class }}" id="developer" name="developer" maxlength="150" value="{{ developer_value }}">
+      </div>
+
+      <div>
+        <label class="{{ label_class }}" for="publisher">Publicadora</label>
+        <input class="{{ field_class }}" id="publisher" name="publisher" maxlength="150" value="{{ publisher_value }}">
+      </div>
+
+      <div>
+        <label class="{{ label_class }}" for="release_date">Lançamento</label>
+        <input class="{{ field_class }}" id="release_date" name="release_date" type="date" value="{{ release_value }}">
+      </div>
+
+      <label class="chamfer-sm flex items-center gap-2 self-end border border-line/10 bg-canvas px-3 py-2 text-sm text-muted">
+        <input type="checkbox" name="is_new_release" class="accent-brand" {% if is_new_release_value %}checked{% endif %}>
+        Marcar como lançamento
+      </label>
+
+      <div>
+        <label class="{{ label_class }}" for="cover_file">Imagem da capa</label>
+        <input class="{{ field_class }}" id="cover_file" name="cover_file" type="file" accept="image/jpeg,image/png,image/webp">
+        <p class="mt-1 text-[11px] text-faint">JPG, PNG ou WebP, até 5 MB.</p>
+        {% if cover_value %}
+        <img src="{{ cover_value }}" alt="Capa atual de {{ game.title if game else title_value }}"
+             class="chamfer-sm mt-3 h-32 w-24 object-cover">
+        {% endif %}
+      </div>
+
+      <div>
+        <label class="{{ label_class }}" for="cover_url">Ou informe a URL da capa</label>
+        <input class="{{ field_class }}" id="cover_url" name="cover_url" maxlength="500" value="{{ cover_value }}" placeholder="https://...">
+      </div>
+
+      <div class="sm:col-span-2">
+        <label class="{{ label_class }}" for="description">Descrição</label>
+        <textarea class="{{ field_class }}" id="description" name="description" rows="4" placeholder="Resumo do jogo">{{ description_value }}</textarea>
+      </div>
+    </div>
+
+    <div>
+      <span class="{{ label_class }}">Plataformas</span>
+      {% if all_platforms %}
+      <div class="flex flex-wrap gap-2">
+        {% for platform in all_platforms %}
+        <label class="chamfer-sm flex cursor-pointer items-center gap-2 border border-line/10 bg-canvas px-3 py-1.5 text-sm text-muted hover:border-brand">
+          <input type="checkbox" name="platform_ids" value="{{ platform.id }}" class="accent-brand"
+                 {% if platform.id in selected_platforms %}checked{% endif %}>
+          {{ platform.name }}
+        </label>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="text-xs text-faint">
+        Nenhuma plataforma cadastrada. <a href="/admin/plataformas" class="text-brandink hover:text-fg">Cadastre uma</a> antes de associar.
+      </p>
+      {% endif %}
+    </div>
+
+    <div class="flex items-center justify-end gap-2 border-t border-line/5 pt-4">
+      <a href="/admin/jogos" class="chamfer-sm border border-line/10 px-3 py-1.5 text-sm text-muted hover:bg-overlay/5">Cancelar</a>
+      <button type="submit" class="chamfer-sm bg-brand px-4 py-1.5 text-sm font-semibold text-onbrand hover:bg-brand-deep">
+        {{ 'Salvar alterações' if is_edit else 'Cadastrar jogo' }}
+      </button>
+    </div>
+  </form>
+</section>
+
+{% if is_edit %}
+<section class="chamfer mt-6 max-w-3xl border border-line/5 bg-surface">
+  <div class="border-b border-line/5 px-5 py-3">
+    <h2 class="text-sm font-semibold text-fg">Ofertas de afiliado</h2>
+    <p class="text-xs text-faint">Links de compra exibidos na página do jogo (web e app). Preço em reais.</p>
+  </div>
+
+  <div class="space-y-4 p-5">
+    {% for offer in offers %}
+    <div class="chamfer-sm border border-line/10 bg-canvas p-3">
+      <form method="post" action="/admin/ofertas/{{ offer.id }}/editar" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <label class="{{ label_class }}">Loja</label>
+          <input class="{{ field_class }}" name="store" required maxlength="120" value="{{ offer.store }}">
+        </div>
+        <div>
+          <label class="{{ label_class }}">Preço (R$)</label>
+          <input class="{{ field_class }}" name="price" inputmode="decimal" placeholder="199,90"
+                 value="{{ ('%.2f'|format(offer.price_cents / 100))|replace('.', ',') if offer.price_cents is not none else '' }}">
+        </div>
+        <div class="sm:col-span-2">
+          <label class="{{ label_class }}">URL de afiliado</label>
+          <input class="{{ field_class }}" name="url" required maxlength="500" value="{{ offer.url }}">
+        </div>
+        <div>
+          <label class="{{ label_class }}">Plataforma</label>
+          <select class="{{ field_class }}" name="platform_id">
+            <option value="">Nenhuma</option>
+            {% for platform in all_platforms %}
+            <option value="{{ platform.id }}" {% if offer.platform_id == platform.id %}selected{% endif %}>{{ platform.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="{{ label_class }}">Edição</label>
+          <input class="{{ field_class }}" name="edition" maxlength="80" value="{{ offer.edition or '' }}">
+        </div>
+        <div>
+          <label class="{{ label_class }}">Moeda</label>
+          <input class="{{ field_class }}" name="currency" maxlength="3" value="{{ offer.currency }}">
+        </div>
+        <div>
+          <label class="{{ label_class }}">Ordem</label>
+          <input class="{{ field_class }}" name="position" type="number" value="{{ offer.position }}">
+        </div>
+        <label class="flex items-center gap-2 text-sm text-muted sm:col-span-2">
+          <input type="checkbox" name="is_active" class="accent-brand" {% if offer.is_active %}checked{% endif %}>
+          Ativa (visível no portal e no app)
+        </label>
+        <div class="flex items-center justify-end gap-2 sm:col-span-2">
+          <button type="submit" class="chamfer-sm bg-brand px-3 py-1.5 text-xs font-semibold text-onbrand hover:bg-brand-deep">Salvar</button>
+        </div>
+      </form>
+      <form method="post" action="/admin/ofertas/{{ offer.id }}/excluir" class="mt-2 flex justify-end"
+            data-confirm-title="Remover oferta"
+            data-confirm-action="Remover oferta"
+            data-confirm="Remover a oferta “{{ offer.store }}” deste jogo?">
+        <button type="submit" class="chamfer-sm border border-danger/30 px-3 py-1.5 text-xs text-danger hover:bg-danger/10">Remover</button>
+      </form>
+    </div>
+    {% else %}
+    <p class="text-xs text-faint">Nenhuma oferta cadastrada para este jogo.</p>
+    {% endfor %}
+
+    <form method="post" action="/admin/jogos/{{ game.id }}/ofertas" class="chamfer-sm border border-dashed border-line/15 bg-canvas p-3">
+      <p class="mb-3 text-xs font-semibold text-muted">Adicionar oferta</p>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+          <label class="{{ label_class }}">Loja *</label>
+          <input class="{{ field_class }}" name="store" required maxlength="120" placeholder="Ex.: Steam">
+        </div>
+        <div>
+          <label class="{{ label_class }}">Preço (R$)</label>
+          <input class="{{ field_class }}" name="price" inputmode="decimal" placeholder="199,90">
+        </div>
+        <div class="sm:col-span-2">
+          <label class="{{ label_class }}">URL de afiliado *</label>
+          <input class="{{ field_class }}" name="url" required maxlength="500" placeholder="https://...">
+        </div>
+        <div>
+          <label class="{{ label_class }}">Plataforma</label>
+          <select class="{{ field_class }}" name="platform_id">
+            <option value="">Nenhuma</option>
+            {% for platform in all_platforms %}
+            <option value="{{ platform.id }}">{{ platform.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="{{ label_class }}">Edição</label>
+          <input class="{{ field_class }}" name="edition" maxlength="80" placeholder="Ex.: Deluxe">
+        </div>
+        <div>
+          <label class="{{ label_class }}">Moeda</label>
+          <input class="{{ field_class }}" name="currency" maxlength="3" value="BRL">
+        </div>
+        <div>
+          <label class="{{ label_class }}">Ordem</label>
+          <input class="{{ field_class }}" name="position" type="number" value="0">
+        </div>
+        <label class="flex items-center gap-2 text-sm text-muted sm:col-span-2">
+          <input type="checkbox" name="is_active" class="accent-brand" checked>
+          Ativa (visível no portal e no app)
+        </label>
+      </div>
+      <div class="mt-3 flex justify-end">
+        <button type="submit" class="chamfer-sm bg-brand px-3 py-1.5 text-xs font-semibold text-onbrand hover:bg-brand-deep">Adicionar oferta</button>
+      </div>
+    </form>
+  </div>
+</section>
+{% endif %}
+
+{% if is_edit %}
+<section class="chamfer max-w-3xl border border-danger/20 bg-surface">
+  <div class="flex items-center justify-between px-5 py-3">
+    <div>
+      <h2 class="text-sm font-semibold text-fg">Excluir jogo</h2>
+      <p class="text-xs text-faint">Remove também guias, avaliações e itens de biblioteca associados.</p>
+    </div>
+    <form method="post" action="/admin/jogos/{{ game.id }}/excluir"
+          data-confirm-title="Excluir jogo"
+          data-confirm-action="Excluir jogo"
+          data-confirm="Excluir “{{ game.title }}” do catálogo? Guias, avaliações e itens de biblioteca associados também serão removidos.">
+      <button type="submit" class="chamfer-sm border border-danger/30 px-3 py-1.5 text-xs text-danger hover:bg-danger/10">Excluir jogo</button>
+    </form>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}DetoNOTE Backoffice{% endblock %}</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/img/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  {# Aplica o tema salvo antes de pintar a pagina, para nao "piscar". #}
+  <script>
+    (function () {
+      try {
+        var m = localStorage.getItem('detonote.theme') || 'system';
+        var d = m === 'dark' || (m === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', d);
+      } catch (e) { /* sem localStorage: mantem o padrao */ }
+    })();
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <link rel="stylesheet" href="{{ url_for('static', path='/css/app.css') }}?v=3">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            canvas: 'rgb(var(--c-canvas) / <alpha-value>)',
+            surface: 'rgb(var(--c-surface) / <alpha-value>)',
+            elevated: 'rgb(var(--c-elevated) / <alpha-value>)',
+            line: 'rgb(var(--c-line) / <alpha-value>)',
+            overlay: 'rgb(var(--c-overlay) / <alpha-value>)',
+            fg: 'rgb(var(--c-fg) / <alpha-value>)',
+            muted: 'rgb(var(--c-muted) / <alpha-value>)',
+            faint: 'rgb(var(--c-faint) / <alpha-value>)',
+            brand: { DEFAULT: '#C6F24E', soft: '#9ED01F', deep: '#9ED01F' },
+            brandink: 'rgb(var(--c-brand-text) / <alpha-value>)',
+            onbrand: 'rgb(var(--c-on-brand) / <alpha-value>)',
+            accent: { DEFAULT: '#FF6B4A' },
+            danger: 'rgb(var(--c-danger) / <alpha-value>)',
+            success: 'rgb(var(--c-success) / <alpha-value>)',
+            warning: 'rgb(var(--c-warning) / <alpha-value>)',
+            info: 'rgb(var(--c-info) / <alpha-value>)',
+          },
+          fontFamily: {
+            sans: ['Chakra Petch', 'system-ui', 'sans-serif'],
+            mono: ['IBM Plex Mono', 'ui-monospace', 'monospace'],
+          },
+          borderRadius: { none: '0' },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="bg-canvas font-sans text-muted antialiased">
+
+  {# Bloco "page": o layout completo do backoffice. Telas públicas (login)
+     sobrescrevem este bloco e não precisam de um usuário autenticado. #}
+  {% block page %}
+  <div class="flex min-h-screen">
+    <aside class="hidden w-64 shrink-0 border-r border-line/5 bg-surface md:flex md:flex-col">
+      <div class="px-5 py-6">
+        <a href="/admin" class="flex items-center gap-2">
+          <img src="/static/img/detonote_logo.png" alt="DetoNOTE" class="h-9 w-auto">
+          <span class="text-lg font-semibold tracking-tight text-fg">DetoNOTE</span>
+        </a>
+        <p class="mt-1 pl-16 text-xs text-faint">Backoffice</p>
+      </div>
+      <nav class="flex-1 space-y-1 px-3">
+        {% set items = [
+          ('dashboard', '/admin', 'Dashboard', '◧'),
+          ('games', '/admin/jogos', 'Jogos', '▤'),
+          ('platforms', '/admin/plataformas', 'Plataformas', '◈'),
+          ('guides', '/admin/guias', 'Guias e detonados', '≣'),
+        ] %}
+        {% for key, href, label, icon in items %}
+        <a href="{{ href }}"
+           class="chamfer-sm flex items-center gap-3 px-3 py-2 text-sm transition
+                  {% if active == key %}bg-brand/15 text-fg ring-1 ring-brand/40{% else %}text-muted hover:bg-overlay/5 hover:text-fg{% endif %}">
+          <span class="w-4 text-center text-xs opacity-80">{{ icon }}</span>{{ label }}
+        </a>
+        {% endfor %}
+      </nav>
+      <div class="border-t border-line/5 px-5 py-4 text-xs text-faint">
+        Gestão do catálogo e conteúdo
+      </div>
+    </aside>
+
+    <div class="flex min-w-0 flex-1 flex-col">
+      <header class="flex items-center justify-between border-b border-line/5 bg-surface/80 px-5 py-3 backdrop-blur">
+        <div>
+          <h1 class="text-base font-semibold text-fg">{% block heading %}{% endblock %}</h1>
+          <p class="text-xs text-faint">{% block subheading %}{% endblock %}</p>
+        </div>
+        <div class="flex items-center gap-3">
+          {% include "_theme_toggle.html" %}
+          <a href="/api/docs" target="_blank" class="chamfer-sm hidden border border-line/10 px-3 py-1.5 text-xs text-muted hover:bg-overlay/5 sm:block">API docs</a>
+          <span class="text-xs text-muted">{{ admin.name }}</span>
+          <form method="post" action="/admin/logout">
+            <button type="submit" class="chamfer-sm bg-overlay/5 px-3 py-1.5 text-xs text-fg hover:bg-overlay/10">Sair</button>
+          </form>
+        </div>
+      </header>
+
+      <main class="flex-1 space-y-6 p-5">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+  {% endblock %}
+
+  {# Aviso de retorno das acoes (salvar/excluir). Vem pela query string e e
+     removido da URL pelo script abaixo, para nao reaparecer ao recarregar. #}
+  {% set flash_message = request.query_params.get('flash') %}
+  {% set flash_level = request.query_params.get('level', 'success') %}
+  {% if flash_message %}
+  <div id="admin-flash" role="status" aria-live="polite" data-level="{{ flash_level }}"
+       class="chamfer-sm fixed right-5 top-5 z-[70] flex max-w-sm items-start gap-3 border px-4 py-3 text-sm shadow-xl
+              {% if flash_level == 'error' %}border-danger/40 bg-danger/15 text-danger{% else %}border-success/40 bg-success/15 text-success{% endif %}">
+    <span class="leading-none">{% if flash_level == 'error' %}!{% else %}OK{% endif %}</span>
+    <span class="flex-1">{{ flash_message }}</span>
+    <button type="button" data-flash-dismiss aria-label="Fechar aviso" class="leading-none opacity-70 hover:opacity-100">x</button>
+  </div>
+  {% endif %}
+
+  {# Confirmacao de exclusao: formularios com data-confirm abrem este dialogo
+     antes de enviar, avisando que a remocao e permanente. #}
+  <dialog id="admin-confirm" class="chamfer w-[min(28rem,90vw)] border border-line/10 bg-surface p-0 text-muted">
+    <form method="dialog" class="p-5">
+      <h2 id="admin-confirm-title" class="text-base font-semibold text-fg">Confirmar exclusão</h2>
+      <p id="admin-confirm-body" class="mt-2 text-sm text-muted"></p>
+      <p class="mt-2 text-xs text-danger">Esta ação é permanente e não pode ser desfeita.</p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button value="cancel" class="chamfer-sm border border-line/10 px-3 py-1.5 text-sm text-muted hover:bg-overlay/5">Cancelar</button>
+        <button value="confirm" id="admin-confirm-action"
+                class="chamfer-sm bg-danger px-4 py-1.5 text-sm font-semibold text-white hover:opacity-90">Excluir</button>
+      </div>
+    </form>
+  </dialog>
+
+  <style>
+    #admin-confirm::backdrop { background: rgb(0 0 0 / 0.6); }
+  </style>
+
+  <script>
+    (function () {
+      // Aviso de sucesso/erro: some sozinho e limpa o parametro da URL.
+      var flash = document.getElementById('admin-flash');
+      if (!flash) return;
+
+      var dismiss = function () { flash.remove(); };
+      var closeButton = flash.querySelector('[data-flash-dismiss]');
+      if (closeButton) closeButton.addEventListener('click', dismiss);
+      window.setTimeout(dismiss, 6000);
+
+      try {
+        var url = new URL(window.location.href);
+        if (url.searchParams.has('flash')) {
+          url.searchParams.delete('flash');
+          url.searchParams.delete('level');
+          window.history.replaceState({}, '', url.pathname + (url.search || ''));
+        }
+      } catch (error) { /* sem URL/history: mantem a URL como esta */ }
+    })();
+
+    (function () {
+      var dialog = document.getElementById('admin-confirm');
+      if (!dialog || typeof dialog.showModal !== 'function') return;
+
+      var title = document.getElementById('admin-confirm-title');
+      var body = document.getElementById('admin-confirm-body');
+      var action = document.getElementById('admin-confirm-action');
+      var pending = null;
+
+      document.addEventListener('submit', function (event) {
+        var form = event.target;
+        if (!form.dataset || form.dataset.confirm === undefined) return;
+
+        event.preventDefault();
+        pending = form;
+        title.textContent = form.dataset.confirmTitle || 'Confirmar exclusão';
+        body.textContent = form.dataset.confirm;
+        action.textContent = form.dataset.confirmAction || 'Excluir';
+        dialog.showModal();
+      }, true);
+
+      dialog.addEventListener('close', function () {
+        if (dialog.returnValue === 'confirm' && pending) {
+          // submit() nao dispara o evento submit, entao nao ha laco infinito.
+          pending.submit();
+        }
+        pending = null;
+      });
+    })();
+  </script>
+
+  <script src="/static/js/theme.js?v=2" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,70 @@
+{% extends "web/base.html" %}
+{% block title %}{{ guide.title }} — DetoNOTE{% endblock %}
+{% block description %}{{ guide.summary or ('Detonado de ' ~ guide.game.title ~ ' no DetoNOTE.') }}{% endblock %}
+{% block og_title %}{{ guide.title }} — DetoNOTE{% endblock %}
+
+{% macro section_list(items) %}
+<div class="space-y-5">
+  {% for section in items %}
+  <article class="chamfer border border-line/5 bg-surface p-5">
+    <div class="flex items-start gap-3">
+      <span class="chamfer-sm grid h-8 w-8 shrink-0 place-items-center bg-brand/15 text-xs font-bold text-brandink">{{ loop.index }}</span>
+      <h3 class="pt-1.5 text-base font-semibold text-fg">{{ section.title }}</h3>
+    </div>
+    <div class="mt-3 whitespace-pre-line pl-11 text-sm leading-relaxed text-muted">{{ section.content }}</div>
+  </article>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+{% block content %}
+{% set has_spoiler = guide.spoiler_level.value != 'none' %}
+<section class="mx-auto max-w-4xl px-5 pt-12 sm:pt-16">
+  <a href="/guias" class="text-xs text-faint hover:text-muted">← Todos os detonados</a>
+
+  <div class="mt-6 flex flex-wrap items-center gap-2">
+    <span class="chamfer-sm bg-brand/15 px-2 py-0.5 text-[11px] font-medium text-brandink">{{ guide.type.label }}</span>
+    <span class="chamfer-sm bg-overlay/5 px-2 py-0.5 text-[11px] text-muted">{{ guide.spoiler_level.label }}</span>
+  </div>
+
+  <h1 class="mt-4 text-3xl font-bold tracking-tight text-fg sm:text-4xl">{{ guide.title }}</h1>
+  <p class="mt-2 text-sm text-muted">
+    Jogo:
+    <a href="/jogos/{{ guide.game.slug }}" class="font-medium text-brandink hover:underline">{{ guide.game.title }}</a>
+  </p>
+
+  {% if guide.summary %}
+  <p class="mt-4 text-sm leading-relaxed text-muted">{{ guide.summary }}</p>
+  {% endif %}
+
+  <div class="mt-8">
+    {% if sections %}
+      {% if has_spoiler %}
+      {# Aviso de spoiler: o conteúdo fica escondido até o jogador decidir abrir. #}
+      <details class="chamfer group border border-warning/20 bg-warning/5 p-5">
+        <summary class="cursor-pointer list-none">
+          <span class="flex items-center gap-2 text-sm font-medium text-warning">
+            <span class="h-1.5 w-1.5 bg-warning"></span>
+            Este guia contém {{ guide.spoiler_level.label|lower }}. Clique para mostrar o conteúdo.
+          </span>
+        </summary>
+        <div class="mt-5">{{ section_list(sections) }}</div>
+      </details>
+      {% else %}
+      {{ section_list(sections) }}
+      {% endif %}
+    {% else %}
+    <div class="chamfer border border-line/5 bg-surface p-8 text-center">
+      <p class="text-sm text-muted">Este guia ainda não tem seções publicadas.</p>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="chamfer mt-10 border border-line/5 bg-surface/40 p-6 text-center">
+    <p class="text-sm text-muted">
+      No app você marca cada seção como concluída e acompanha sua leitura.
+      <a href="/baixar" class="font-medium text-brandink hover:underline">Baixar o app</a>.
+    </p>
+  </div>
+</section>
+{% endblock %}

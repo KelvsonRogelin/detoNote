@@ -1,0 +1,81 @@
+{% extends "admin/base.html" %}
+{% block title %}Guias — DetoNOTE Backoffice{% endblock %}
+{% block heading %}Guias e detonados{% endblock %}
+{% block subheading %}Conteúdo estruturado em seções e etapas{% endblock %}
+
+{% block content %}
+<section class="chamfer border border-line/5 bg-surface">
+  <header class="flex flex-col gap-3 border-b border-line/5 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+    <h2 class="text-sm font-semibold text-fg">{{ guides|length }} guia(s)</h2>
+    <form method="get" action="/admin/guias" class="flex flex-wrap items-center gap-2">
+      <input type="search" name="q" value="{{ q }}" placeholder="Buscar guia ou jogo..."
+             class="chamfer-sm w-48 border border-line/10 bg-canvas px-3 py-1.5 text-sm text-fg placeholder:text-faint focus:border-brand focus:outline-none">
+      <select name="guide_status" class="chamfer-sm border border-line/10 bg-canvas px-3 py-1.5 text-sm text-fg">
+        <option value="">Todos os status</option>
+        {% for item in guide_statuses %}
+        <option value="{{ item.value }}" {% if selected_status == item.value %}selected{% endif %}>{{ item.label }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="chamfer-sm border border-line/10 px-3 py-1.5 text-xs text-muted hover:bg-overlay/5">Filtrar</button>
+      <a href="/admin/guias/novo" class="chamfer-sm bg-brand px-3 py-1.5 text-xs font-semibold text-onbrand hover:bg-brand-deep">+ Novo guia</a>
+    </form>
+  </header>
+
+  {% if guides %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-left text-sm">
+      <thead class="text-xs uppercase tracking-wide text-faint">
+        <tr>
+          <th class="px-5 py-2 font-medium">Guia</th>
+          <th class="px-5 py-2 font-medium">Jogo</th>
+          <th class="px-5 py-2 font-medium">Tipo</th>
+          <th class="px-5 py-2 font-medium">Spoilers</th>
+          <th class="px-5 py-2 font-medium">Status</th>
+          <th class="px-5 py-2 font-medium">Seções</th>
+          <th class="px-5 py-2 text-right font-medium">Ações</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-line/5">
+        {% for guide in guides %}
+        <tr class="hover:bg-overlay/[0.03]">
+          <td class="px-5 py-3">
+            <div class="font-medium text-fg">{{ guide.title }}</div>
+            <div class="text-xs text-faint">{{ guide.slug }}</div>
+          </td>
+          <td class="px-5 py-3 text-muted">{{ guide.game.title }}</td>
+          <td class="px-5 py-3 text-muted">{{ guide.type.label }}</td>
+          <td class="px-5 py-3 text-muted">{{ guide.spoiler_level.label }}</td>
+          <td class="px-5 py-3">
+            <span class="chamfer-sm px-2 py-0.5 text-[11px]
+              {% if guide.status.value == 'published' %}bg-success/15 text-success
+              {% elif guide.status.value == 'draft' %}bg-warning/15 text-warning
+              {% else %}bg-overlay/5 text-muted{% endif %}">
+              {{ guide.status.label }}
+            </span>
+          </td>
+          <td class="px-5 py-3 text-muted">{{ guide.sections|length }}</td>
+          <td class="px-5 py-3">
+            <div class="flex items-center justify-end gap-2">
+              <a href="/admin/guias/{{ guide.id }}/editar"
+                 class="chamfer-sm border border-line/10 px-2.5 py-1 text-xs text-muted hover:bg-overlay/5">Editar</a>
+              <form method="post" action="/admin/guias/{{ guide.id }}/excluir"
+                    data-confirm-title="Excluir guia"
+                    data-confirm-action="Excluir guia"
+                    data-confirm="Excluir “{{ guide.title }}”? As seções e o progresso de leitura associado também serão removidos.">
+                <button type="submit" class="chamfer-sm border border-danger/30 px-2.5 py-1 text-xs text-danger hover:bg-danger/10">Excluir</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="px-5 py-12 text-center">
+    <p class="text-sm text-muted">Nenhum guia cadastrado.</p>
+    <p class="mt-1 text-xs text-faint">Use <span class="chamfer-sm bg-overlay/5 px-1.5 py-0.5">+ Novo guia</span> para criar o primeiro.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

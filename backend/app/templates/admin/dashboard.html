@@ -1,0 +1,64 @@
+{% extends "admin/base.html" %}
+{% block title %}Dashboard — DetoNOTE Backoffice{% endblock %}
+{% block heading %}Dashboard{% endblock %}
+{% block subheading %}Visão geral do catálogo e do conteúdo publicado{% endblock %}
+
+{% block content %}
+{% set cards = [
+  ('Jogos no catálogo', stats.games, '▤'),
+  ('Plataformas', stats.platforms, '◈'),
+  ('Guias publicados', stats.published_guides, '≣'),
+  ('Guias totais', stats.guides, '≡'),
+  ('Usuários', stats.users, '◉'),
+  ('Itens em bibliotecas', stats.library_entries, '★'),
+] %}
+<div class="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
+  {% for label, value, icon in cards %}
+  <div class="chamfer border border-line/5 bg-surface p-4">
+    <div class="flex items-center justify-between">
+      <span class="lbl text-faint">{{ label }}</span>
+      <span class="text-xs text-brandink">{{ icon }}</span>
+    </div>
+    <p class="num mt-2 text-2xl font-semibold text-fg">{{ value }}</p>
+  </div>
+  {% endfor %}
+</div>
+
+<section class="chamfer border border-line/5 bg-surface">
+  <header class="flex items-center justify-between border-b border-line/5 px-5 py-3">
+    <h2 class="text-sm font-semibold text-fg">Jogos adicionados recentemente</h2>
+    <a href="/admin/jogos" class="text-xs text-brandink hover:text-fg">Ver todos</a>
+  </header>
+
+  {% if recent_games %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-left text-sm">
+      <thead class="text-xs uppercase tracking-wide text-faint">
+        <tr>
+          <th class="px-5 py-2 font-medium">Título</th>
+          <th class="px-5 py-2 font-medium">Desenvolvedora</th>
+          <th class="px-5 py-2 font-medium">Lançamento</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-line/5">
+        {% for game in recent_games %}
+        <tr class="hover:bg-overlay/[0.03]">
+          <td class="px-5 py-3">
+            <div class="font-medium text-fg">{{ game.title }}</div>
+            <div class="text-xs text-faint">{{ game.slug }}</div>
+          </td>
+          <td class="px-5 py-3 text-muted">{{ game.developer or '—' }}</td>
+          <td class="px-5 py-3 text-muted">{{ game.release_date or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="px-5 py-12 text-center">
+    <p class="text-sm text-muted">Nenhum jogo cadastrado ainda.</p>
+    <p class="mt-1 text-xs text-faint">Rode <code class="chamfer-sm bg-overlay/5 px-1.5 py-0.5">python -m app.seed</code> para carregar dados de demonstração.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,58 @@
+# Python / Backend
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Banco de dados local (dev)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite3-journal
+
+# Cobertura de testes
+.coverage
+htmlcov/
+coverage.xml
+
+# APK de teste servido pelo portal (artefato de build, nao versionar)
+backend/app/static/downloads/*.apk
+
+# Variáveis de ambiente
+.env
+.env.local
+.env.*.local
+
+# Segredos de assinatura Android
+*.keystore
+*.jks
+key.properties
+key.properties.jks
+
+# Flutter / Dart
+mobile/.dart_tool/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/build/
+mobile/ios/Pods/
+mobile/ios/.symlinks/
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/android/app/debug/
+mobile/android/app/profile/
+mobile/android/app/release/
+*.iml
+
+# Editor / SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,28 @@
+{# Seletor de tema reutilizavel (portal e backoffice).
+   A logica fica em /static/js/theme.js; aqui so ha a marcacao. #}
+<div class="relative">
+  <button type="button" data-theme-toggle aria-haspopup="true" aria-label="Alterar tema"
+          class="chamfer-sm flex items-center gap-1.5 border border-line/10 px-3 py-2 text-xs text-muted transition hover:bg-overlay/5 hover:text-fg">
+    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9"></circle>
+      <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"></path>
+    </svg>
+    <span class="hidden sm:inline" data-theme-label>Sistema</span>
+  </button>
+  <div data-theme-menu role="menu"
+       class="chamfer absolute right-0 z-50 mt-2 w-40 border border-line/10 bg-surface p-1.5 shadow-xl shadow-black/20">
+    <button type="button" data-theme-option="system" role="menuitem"
+            class="chamfer-sm flex w-full items-center gap-2 px-2.5 py-2 text-left text-xs text-muted transition hover:bg-overlay/5">
+      <span aria-hidden="true">◐</span> Sistema
+    </button>
+    <button type="button" data-theme-option="light" role="menuitem"
+            class="chamfer-sm flex w-full items-center gap-2 px-2.5 py-2 text-left text-xs text-muted transition hover:bg-overlay/5">
+      <span aria-hidden="true">☀</span> Claro
+    </button>
+    <button type="button" data-theme-option="dark" role="menuitem"
+            class="chamfer-sm flex w-full items-center gap-2 px-2.5 py-2 text-left text-xs text-muted transition hover:bg-overlay/5">
+      <span aria-hidden="true">☾</span> Escuro
+    </button>
+  </div>
+</div>

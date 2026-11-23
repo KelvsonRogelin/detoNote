@@ -1,0 +1,151 @@
+{% extends "web/base.html" %}
+{% block title %}{{ game.title }} — DetoNOTE{% endblock %}
+{% block description %}{{ game.description or ('Detalhes de ' ~ game.title ~ ' no catálogo do DetoNOTE.') }}{% endblock %}
+{% block og_title %}{{ game.title }} — DetoNOTE{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-5xl px-5 pt-12 sm:pt-16">
+  <a href="/jogos" class="text-xs text-faint hover:text-muted">← Voltar ao catálogo</a>
+
+  <div class="mt-6 grid gap-8 lg:grid-cols-[280px_1fr]">
+    {# Capa (ou gradiente com a inicial quando não há imagem) #}
+    <div class="chamfer overflow-hidden border border-line/5">
+      {% if game.cover_url %}
+      <img src="{{ game.cover_url }}" alt="Capa de {{ game.title }}" class="h-72 w-full object-cover">
+      {% else %}
+      <div class="flex h-72 items-center justify-center bg-gradient-to-br from-brand/40 to-accent/20">
+        <span class="text-6xl font-bold text-fg/90">{{ game.title[0]|upper }}</span>
+      </div>
+      {% endif %}
+    </div>
+
+    <div>
+      <h1 class="text-3xl font-bold tracking-tight text-fg sm:text-4xl">{{ game.title }}</h1>
+      <p class="mt-2 text-sm text-muted">
+        {{ game.genre or 'Jogo' }}{% if game.release_date %} · {{ game.release_date.year }}{% endif %}
+        {% if game.developer %} · {{ game.developer }}{% endif %}
+      </p>
+      {% if game.is_new_release %}
+      <span class="chamfer-sm mt-3 inline-flex bg-accent/15 px-2.5 py-1 lbl text-accent">Lançamento</span>
+      {% endif %}
+
+      <div class="mt-4 flex flex-wrap gap-2">
+        {% for link in game.platforms %}
+        <span class="chamfer-sm bg-overlay/5 px-2.5 py-1 text-xs text-muted">
+          {{ link.platform.name }}{% if link.edition %} · {{ link.edition }}{% endif %}
+        </span>
+        {% endfor %}
+      </div>
+
+      {% if game.publisher %}
+      <p class="mt-4 text-xs text-faint">Publicado por {{ game.publisher }}</p>
+      {% endif %}
+
+      {% if game.description %}
+      <p class="mt-6 text-sm leading-relaxed text-muted">{{ game.description }}</p>
+      {% endif %}
+
+      <div class="chamfer mt-8 border border-line/5 bg-surface p-5">
+        {% if player %}
+          {% if library_entry %}
+          <p class="text-sm text-muted">
+            Este jogo já está na sua biblioteca —
+            <span class="font-medium text-fg">{{ library_entry.status.label }}</span>.
+          </p>
+          <div class="mt-4 flex flex-wrap gap-3">
+            <a href="/minha-biblioteca/{{ game.id }}" class="chamfer-sm bg-brand px-5 py-2.5 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
+              Editar na biblioteca
+            </a>
+            <a href="/minha-biblioteca" class="chamfer-sm border border-line/10 bg-overlay/5 px-5 py-2.5 text-sm font-semibold text-fg transition hover:bg-overlay/10">
+              Ver minha biblioteca
+            </a>
+          </div>
+          {% else %}
+          <p class="text-sm text-muted">
+            Quer acompanhar esse jogo na sua biblioteca — status, progresso e anotações?
+          </p>
+          <form method="post" action="/minha-biblioteca/adicionar" class="mt-4">
+            <input type="hidden" name="game_id" value="{{ game.id }}">
+            <button type="submit" class="chamfer-sm bg-brand px-5 py-2.5 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
+              Adicionar à minha biblioteca
+            </button>
+          </form>
+          {% endif %}
+        {% else %}
+          <p class="text-sm text-muted">
+            Entre com sua conta para adicionar este jogo à sua biblioteca e acompanhar o progresso.
+          </p>
+          <div class="mt-4 flex flex-wrap gap-3">
+            <a href="/entrar?next=/jogos/{{ game.slug }}" class="chamfer-sm bg-brand px-5 py-2.5 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
+              Entrar
+            </a>
+            <a href="/criar-conta" class="chamfer-sm border border-line/10 bg-overlay/5 px-5 py-2.5 text-sm font-semibold text-fg transition hover:bg-overlay/10">
+              Criar conta
+            </a>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {# Ofertas de compra (links de lojas parceiras) #}
+  {% if offers %}
+  <div class="mt-14">
+    <div class="flex flex-wrap items-end justify-between gap-2">
+      <h2 class="text-xl font-bold text-fg">Onde comprar</h2>
+      <p class="text-xs text-faint">A compra é concluída no site da loja parceira.</p>
+    </div>
+    <ul class="mt-5 space-y-3">
+      {% for offer in offers %}
+      <li class="chamfer flex flex-wrap items-center justify-between gap-3 border border-line/5 bg-surface p-4">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <p class="truncate text-sm font-semibold text-fg">{{ offer.store }}</p>
+            {% if offer.id == best_offer_id %}
+            <span class="chamfer-sm bg-success/15 px-2 py-0.5 text-[11px] font-medium text-success">Melhor preço</span>
+            {% endif %}
+          </div>
+          <p class="mt-1 text-xs text-muted">
+            {% if offer.price_cents is not none %}{{ format_price(offer.price_cents, offer.currency) }}{% else %}Ver preço na loja{% endif %}
+            {% if offer.platform %} · {{ offer.platform.name }}{% endif %}
+            {% if offer.edition %} · {{ offer.edition }}{% endif %}
+          </p>
+        </div>
+        <a href="{{ offer.url }}" target="_blank" rel="sponsored nofollow noopener"
+           class="chamfer-sm shrink-0 bg-brand px-5 py-2.5 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
+          Comprar
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {# Detonados publicados deste jogo #}
+  <div class="mt-14">
+    <h2 class="text-xl font-bold text-fg">Detonados publicados</h2>
+    {% if guides %}
+    <div class="mt-5 grid gap-4 sm:grid-cols-2">
+      {% for guide in guides %}
+      <a href="/guias/{{ guide.slug }}"
+         class="chamfer group border border-line/5 bg-surface p-5 transition hover:border-brand/40">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="chamfer-sm bg-brand/15 px-2 py-0.5 text-[11px] font-medium text-brandink">{{ guide.type.label }}</span>
+          <span class="chamfer-sm bg-overlay/5 px-2 py-0.5 text-[11px] text-muted">{{ guide.spoiler_level.label }}</span>
+        </div>
+        <h3 class="mt-3 text-base font-semibold text-fg group-hover:text-brandink">{{ guide.title }}</h3>
+        {% if guide.summary %}
+        <p class="mt-2 text-sm leading-relaxed text-muted">{{ guide.summary }}</p>
+        {% endif %}
+        <p class="mt-3 text-xs text-faint">{{ guide.sections|length }} seç{{ 'ão' if guide.sections|length == 1 else 'ões' }}</p>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="chamfer mt-5 border border-line/5 bg-surface p-8 text-center">
+      <p class="text-sm text-muted">Ainda não há detonado publicado para este jogo.</p>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

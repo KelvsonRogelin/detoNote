@@ -1,0 +1,173 @@
+{% extends "web/base.html" %}
+{% block title %}Minha Biblioteca — DetoNOTE{% endblock %}
+{% block description %}Sua biblioteca pessoal no DetoNOTE: status, progresso, prioridade e anotações dos seus jogos.{% endblock %}
+
+{% set status_styles = {
+  'want_to_play': 'bg-info/15 text-info',
+  'backlog': 'bg-muted/15 text-muted',
+  'playing': 'bg-brand/15 text-brandink',
+  'paused': 'bg-warning/15 text-warning',
+  'completed': 'bg-success/15 text-success',
+  'dropped': 'bg-overlay/10 text-muted'
+} %}
+{% set priority_labels = {'low': 'Prioridade baixa', 'medium': 'Prioridade média', 'high': 'Prioridade alta'} %}
+
+{% block content %}
+<section class="mx-auto max-w-6xl px-5 pt-12 sm:pt-16">
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <h1 class="text-3xl font-bold tracking-tight text-fg sm:text-4xl">Minha Biblioteca</h1>
+      <p class="mt-3 text-sm text-muted">
+        {{ total }} jogo{{ '' if total == 1 else 's' }} na sua coleção — o mesmo que aparece no app.
+        Ordenada por prioridade (Alta → Baixa).
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a href="/minha-biblioteca?status=want_to_play"
+         class="chamfer-sm border border-line/10 bg-overlay/5 px-5 py-2.5 text-sm font-semibold text-fg transition hover:bg-overlay/10">
+        Lista de desejo{% if wishlist_count %} ({{ wishlist_count }}){% endif %}
+      </a>
+      <a href="/jogos" class="chamfer-sm bg-brand px-5 py-2.5 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
+        Adicionar jogos
+      </a>
+    </div>
+  </div>
+
+  {# Filtros pré-definidos (atalhos), sem JavaScript. #}
+  {% set preset_active = presets | selectattr('active') | list | length > 0 %}
+  <div class="mt-6 flex flex-wrap gap-2">
+    {% for preset in presets %}
+    <a href="{{ preset.href }}"
+       class="chamfer-sm px-3 py-1.5 text-xs transition
+              {% if preset.active %}bg-overlay/10 text-fg{% else %}bg-overlay/5 text-muted hover:text-fg{% endif %}">
+      {{ preset.label }}
+    </a>
+    {% endfor %}
+  </div>
+
+  {# Builder personalizado: combina filtros na hora (GET, nada é salvo). #}
+  <details class="chamfer mt-4 border border-line/5 bg-surface p-4"
+           {% if has_filter and not preset_active %}open{% endif %}>
+    <summary class="cursor-pointer text-sm font-medium text-fg">Filtro personalizado</summary>
+    <form method="get" action="/minha-biblioteca" class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <label class="flex flex-col gap-1 text-xs text-muted">
+        Status
+        <select name="status" class="chamfer-sm border border-line/10 bg-canvas px-3 py-2 text-sm text-fg">
+          <option value="">Qualquer status</option>
+          {% for item in statuses %}
+          <option value="{{ item.value }}" {% if selected_status == item %}selected{% endif %}>{{ item.label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="flex flex-col gap-1 text-xs text-muted">
+        Prioridade
+        <select name="priority" class="chamfer-sm border border-line/10 bg-canvas px-3 py-2 text-sm text-fg">
+          <option value="">Qualquer prioridade</option>
+          {% for item in priorities %}
+          <option value="{{ item.value }}" {% if selected_priority == item %}selected{% endif %}>{{ item.label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="flex flex-col gap-1 text-xs text-muted">
+        Plataforma
+        <select name="platform_id" class="chamfer-sm border border-line/10 bg-canvas px-3 py-2 text-sm text-fg">
+          <option value="">Qualquer plataforma</option>
+          {% for item in platforms %}
+          <option value="{{ item.id }}" {% if selected_platform_id == item.id %}selected{% endif %}>{{ item.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="flex flex-col gap-1 text-xs text-muted">
+        Gênero
+        <select name="genre" class="chamfer-sm border border-line/10 bg-canvas px-3 py-2 text-sm text-fg">
+          <option value="">Qualquer gênero</option>
+          {% for item in genres %}
+          <option value="{{ item }}" {% if selected_genre == item %}selected{% endif %}>{{ item }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="flex flex-col gap-1 text-xs text-muted sm:col-span-2">
+        Buscar por título
+        <input type="search" name="q" value="{{ query or '' }}" placeholder="Ex.: Zelda"
+               class="chamfer-sm border border-line/10 bg-canvas px-3 py-2 text-sm text-fg">
+      </label>
+      <div class="flex items-end gap-2 sm:col-span-2">
+        <button type="submit" class="chamfer-sm bg-brand px-5 py-2.5 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
+          Aplicar filtros
+        </button>
+        <a href="/minha-biblioteca" class="chamfer-sm border border-line/10 bg-overlay/5 px-5 py-2.5 text-sm font-semibold text-fg transition hover:bg-overlay/10">
+          Limpar
+        </a>
+      </div>
+    </form>
+  </details>
+
+  {% if entries %}
+  <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    {% for entry in entries %}
+    <div class="chamfer overflow-hidden border border-line/5 bg-surface">
+      <a href="/jogos/{{ entry.game.slug }}" class="block">
+        {% if entry.game.cover_url %}
+        <img src="{{ entry.game.cover_url }}" alt="Capa de {{ entry.game.title }}" class="h-32 w-full object-cover">
+        {% else %}
+        <div class="flex h-32 items-end bg-gradient-to-br from-brand/40 to-accent/20 p-4">
+          <span class="text-3xl font-bold text-fg/90">{{ entry.game.title[0]|upper }}</span>
+        </div>
+        {% endif %}
+      </a>
+      <div class="p-4">
+        <div class="flex items-start justify-between gap-2">
+          <h3 class="truncate text-base font-semibold text-fg">{{ entry.game.title }}</h3>
+          {% if entry.platinum_achieved %}
+          <span class="shrink-0 chamfer-sm bg-warning/15 px-2 py-0.5 text-[11px] font-medium text-warning">Platina</span>
+          {% endif %}
+        </div>
+
+        <div class="mt-2 flex flex-wrap gap-1.5">
+          <span class="chamfer-sm px-2 py-0.5 text-[11px] font-medium {{ status_styles.get(entry.status.value, 'bg-overlay/5 text-muted') }}">
+            {{ entry.status.label }}
+          </span>
+          {% if entry.platform %}
+          <span class="chamfer-sm bg-overlay/5 px-2 py-0.5 text-[11px] text-muted">{{ entry.platform.name }}</span>
+          {% endif %}
+          {% if entry.priority %}
+          <span class="chamfer-sm bg-overlay/5 px-2 py-0.5 text-[11px] text-muted">{{ entry.priority.label }}</span>
+          {% endif %}
+        </div>
+
+        {% set lit = entry.progress | progress_segments %}
+        <div class="mt-4">
+          <div class="flex items-center justify-between">
+            <span class="lbl text-muted">{{ entry.progress | progress_label }}</span>
+            <span class="num text-[11px] text-faint">{{ entry.progress | progress_milestone }}%</span>
+          </div>
+          <div class="prog-track mt-2">
+            {% for i in range(4) %}
+            <span class="seg{% if i < lit %} on{% endif %}"></span>
+            {% endfor %}
+          </div>
+        </div>
+
+        <a href="/minha-biblioteca/{{ entry.game.id }}"
+           class="chamfer-sm mt-4 inline-flex w-full items-center justify-center border border-line/10 bg-overlay/5 px-4 py-2 text-sm font-semibold text-fg transition hover:bg-overlay/10">
+          Editar
+        </a>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="chamfer mt-8 border border-line/5 bg-surface p-10 text-center">
+    {% if has_filter %}
+    <p class="text-sm text-muted">Nenhum jogo encontrado com esses filtros.</p>
+    <a href="/minha-biblioteca" class="mt-4 inline-block text-sm font-medium text-brandink hover:underline">Limpar filtros</a>
+    {% else %}
+    <p class="text-sm text-muted">Sua biblioteca está vazia.</p>
+    <a href="/jogos" class="chamfer-sm mt-4 inline-block bg-brand px-5 py-2.5 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
+      Explorar o catálogo
+    </a>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

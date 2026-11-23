@@ -1,0 +1,76 @@
+{% extends "admin/base.html" %}
+{% block title %}Plataformas — DetoNOTE Backoffice{% endblock %}
+{% block heading %}Plataformas{% endblock %}
+{% block subheading %}Consoles e sistemas onde os jogos estão disponíveis{% endblock %}
+
+{% block content %}
+{% set field_class = "chamfer-sm w-full border border-line/10 bg-canvas px-3 py-2 text-sm text-fg placeholder:text-faint focus:border-brand focus:outline-none" %}
+{% set label_class = "lbl mb-1 block text-muted" %}
+
+<section class="chamfer border border-line/5 bg-surface">
+  <header class="border-b border-line/5 px-5 py-3">
+    <h2 class="text-sm font-semibold text-fg">Nova plataforma</h2>
+  </header>
+  <form method="post" action="/admin/plataformas" class="space-y-4 p-5">
+    {% if error %}
+    <div class="chamfer-sm border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{{ error }}</div>
+    {% endif %}
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div>
+        <label class="{{ label_class }}" for="name">Nome *</label>
+        <input class="{{ field_class }}" id="name" name="name" required maxlength="80" placeholder="Ex.: Nintendo Switch 2">
+      </div>
+      <div>
+        <label class="{{ label_class }}" for="manufacturer">Fabricante</label>
+        <input class="{{ field_class }}" id="manufacturer" name="manufacturer" maxlength="80" placeholder="Ex.: Nintendo">
+      </div>
+    </div>
+    <div class="flex justify-end">
+      <button type="submit" class="chamfer-sm bg-brand px-4 py-1.5 text-sm font-semibold text-onbrand hover:bg-brand-deep">Adicionar</button>
+    </div>
+  </form>
+</section>
+
+<section class="chamfer border border-line/5 bg-surface">
+  <header class="border-b border-line/5 px-5 py-3">
+    <h2 class="text-sm font-semibold text-fg">{{ platforms|length }} plataforma(s)</h2>
+  </header>
+
+  {% if platforms %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-left text-sm">
+      <thead class="text-xs uppercase tracking-wide text-faint">
+        <tr>
+          <th class="px-5 py-2 font-medium">Nome</th>
+          <th class="px-5 py-2 font-medium">Fabricante</th>
+          <th class="px-5 py-2 font-medium">Jogos</th>
+          <th class="px-5 py-2 text-right font-medium">Ações</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-line/5">
+        {% for platform in platforms %}
+        <tr class="hover:bg-overlay/[0.03]">
+          <td class="px-5 py-3 font-medium text-fg">{{ platform.name }}</td>
+          <td class="px-5 py-3 text-muted">{{ platform.manufacturer or '—' }}</td>
+          <td class="px-5 py-3 text-muted">{{ platform.games|length }}</td>
+          <td class="px-5 py-3 text-right">
+            <form method="post" action="/admin/plataformas/{{ platform.id }}/excluir"
+                  data-confirm-title="Excluir plataforma"
+                  data-confirm-action="Excluir plataforma"
+                  data-confirm="Excluir a plataforma “{{ platform.name }}”? Ela será removida dos jogos associados.">
+              <button type="submit" class="chamfer-sm border border-danger/30 px-2.5 py-1 text-xs text-danger hover:bg-danger/10">Excluir</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="px-5 py-12 text-center">
+    <p class="text-sm text-muted">Nenhuma plataforma cadastrada.</p>
+    <p class="mt-1 text-xs text-faint">Use o formulário acima ou rode <code class="chamfer-sm bg-overlay/5 px-1.5 py-0.5">python -m app.seed</code>.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

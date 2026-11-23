@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}DetoNOTE — sua biblioteca gamer{% endblock %}</title>
+  <meta name="description" content="{% block description %}DetoNOTE: organize seu backlog, acompanhe o progresso e encontre detonados passo a passo.{% endblock %}">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="DetoNOTE">
+  <meta property="og:title" content="{% block og_title %}DetoNOTE — sua biblioteca gamer{% endblock %}">
+  <meta property="og:description" content="Organize seu backlog, acompanhe o progresso e encontre detonados passo a passo.">
+
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/img/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  {# Aplica o tema salvo antes de pintar a pagina, para nao "piscar". #}
+  <script>
+    (function () {
+      try {
+        var m = localStorage.getItem('detonote.theme') || 'system';
+        var d = m === 'dark' || (m === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', d);
+      } catch (e) { /* sem localStorage: mantem o padrao */ }
+    })();
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <link rel="stylesheet" href="/static/css/app.css?v=3">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            canvas: 'rgb(var(--c-canvas) / <alpha-value>)',
+            surface: 'rgb(var(--c-surface) / <alpha-value>)',
+            elevated: 'rgb(var(--c-elevated) / <alpha-value>)',
+            line: 'rgb(var(--c-line) / <alpha-value>)',
+            overlay: 'rgb(var(--c-overlay) / <alpha-value>)',
+            fg: 'rgb(var(--c-fg) / <alpha-value>)',
+            muted: 'rgb(var(--c-muted) / <alpha-value>)',
+            faint: 'rgb(var(--c-faint) / <alpha-value>)',
+            brand: { DEFAULT: '#C6F24E', soft: '#9ED01F', deep: '#9ED01F' },
+            brandink: 'rgb(var(--c-brand-text) / <alpha-value>)',
+            onbrand: 'rgb(var(--c-on-brand) / <alpha-value>)',
+            accent: { DEFAULT: '#FF6B4A' },
+            danger: 'rgb(var(--c-danger) / <alpha-value>)',
+            success: 'rgb(var(--c-success) / <alpha-value>)',
+            warning: 'rgb(var(--c-warning) / <alpha-value>)',
+            info: 'rgb(var(--c-info) / <alpha-value>)',
+          },
+          fontFamily: {
+            sans: ['Chakra Petch', 'system-ui', 'sans-serif'],
+            mono: ['IBM Plex Mono', 'ui-monospace', 'monospace'],
+          },
+          borderRadius: { none: '0' },
+        },
+      },
+    };
+  </script>
+  <style>
+    .htmx-indicator { opacity: 0; transition: opacity 200ms ease-in; }
+    .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { opacity: 1; }
+  </style>
+</head>
+<body class="min-h-screen bg-canvas font-sans text-fg antialiased">
+
+  <header class="sticky top-0 z-40 border-b border-line/10 bg-surface/90 backdrop-blur">
+    <div class="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
+      <a href="/" class="flex items-center gap-2.5">
+        <span class="brand-mark chamfer-sm h-8 w-8 text-sm" aria-hidden="true">D</span>
+        <img src="/static/img/detonote_logo.png" alt="DetoNOTE" class="h-7 w-auto">
+        <span class="text-lg font-semibold tracking-tight text-fg">DetoNOTE</span>
+      </a>
+      <nav class="hidden items-center gap-4 md:flex">
+        {% for label, href in nav %}
+        <a href="{{ href }}"
+           class="lbl transition {% if active == href %}text-fg{% else %}text-muted hover:text-fg{% endif %}">
+          {{ label }}
+        </a>
+        {% endfor %}
+        {% if player %}
+          {% for label, href in player_nav %}
+          <a href="{{ href }}"
+             class="lbl transition {% if active == href %}text-fg{% else %}text-muted hover:text-fg{% endif %}">
+            {{ label }}
+          </a>
+          {% endfor %}
+        {% endif %}
+      </nav>
+      <div class="flex items-center gap-2">
+        {% include "_theme_toggle.html" %}
+        {% if player %}
+        <a href="/minha-biblioteca" class="lbl chamfer-sm border border-line/15 px-3 py-2 text-fg hover:bg-overlay/5 md:hidden">Biblioteca</a>
+        <a href="/perfil" class="chamfer-sm flex items-center gap-2 border border-line/15 px-2 py-1.5 text-xs text-fg hover:bg-overlay/5">
+          <span class="brand-mark chamfer-sm h-6 w-6 text-[10px]">{{ initials(player.name) }}</span>
+          <span class="hidden sm:inline">{{ player.name.split()[0] }}</span>
+        </a>
+        <form method="post" action="/sair">
+          <button type="submit" class="lbl chamfer-sm border border-line/15 px-3 py-2 text-fg hover:bg-overlay/5">Sair</button>
+        </form>
+        {% else %}
+        <a href="/admin" class="lbl chamfer-sm hidden border border-line/15 px-3 py-2 text-fg hover:bg-overlay/5 lg:block">Backoffice</a>
+        <a href="/entrar" class="lbl chamfer-sm border border-line/15 px-3 py-2 text-fg hover:bg-overlay/5">Entrar</a>
+        {% endif %}
+        <a href="/baixar" class="chamfer-sm bg-brand px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-onbrand transition hover:bg-brand-deep">Baixar app</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="mt-16 border-t border-line/10 bg-surface">
+    <div class="mx-auto flex max-w-6xl flex-col gap-4 px-5 py-8 sm:flex-row sm:items-center sm:justify-between">
+      <div class="flex items-center gap-2.5">
+        <span class="brand-mark chamfer-sm h-7 w-7 text-xs" aria-hidden="true">D</span>
+        <img src="/static/img/detonote_logo.png" alt="DetoNOTE" class="h-7 w-auto">
+        <span class="text-sm text-muted">DetoNOTE — biblioteca gamer, backlog e detonados.</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-4">
+        <a href="/" class="lbl text-muted hover:text-fg">Início</a>
+        <a href="/jogos" class="lbl text-muted hover:text-fg">Jogos</a>
+        <a href="/guias" class="lbl text-muted hover:text-fg">Detonados</a>
+        <a href="/baixar" class="lbl text-muted hover:text-fg">Baixar o app</a>
+        {% if player %}
+        <a href="/minha-biblioteca" class="lbl text-muted hover:text-fg">Minha Biblioteca</a>
+        <a href="/perfil" class="lbl text-muted hover:text-fg">Perfil</a>
+        {% else %}
+        <a href="/entrar" class="lbl text-muted hover:text-fg">Entrar</a>
+        <a href="/criar-conta" class="lbl text-muted hover:text-fg">Criar conta</a>
+        {% endif %}
+        <a href="/admin" class="lbl text-muted hover:text-fg">Backoffice</a>
+        <a href="/api/docs" target="_blank" class="lbl text-muted hover:text-fg">API</a>
+      </div>
+    </div>
+    <div class="border-t border-line/10 px-5 py-4 text-center text-xs text-faint">
+      Dados de demonstração. Projeto em desenvolvimento — Fase Web.
+    </div>
+  </footer>
+
+  <script src="/static/js/theme.js?v=2" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

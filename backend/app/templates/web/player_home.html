@@ -1,0 +1,160 @@
+{% extends "web/base.html" %}
+{% block title %}Início — DetoNOTE{% endblock %}
+{% block description %}Sua biblioteca, progresso e detonados recomendados no DetoNOTE.{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-6xl px-5 pb-8 pt-12 sm:pt-16">
+  <div class="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+    <div>
+      <span class="lbl text-brandink">SEU PAINEL</span>
+      <h1 class="mt-2 text-3xl font-bold tracking-tight text-fg sm:text-4xl">
+        Olá, {{ player.name.split()[0] }}.
+      </h1>
+      <p class="mt-3 text-sm text-muted">
+        Continue de onde parou e acompanhe sua coleção.
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a href="/minha-biblioteca"
+         class="chamfer-sm bg-brand px-4 py-2.5 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
+        Minha biblioteca
+      </a>
+      <a href="/jogos"
+         class="chamfer-sm border border-line/10 bg-overlay/5 px-4 py-2.5 text-sm font-semibold text-fg transition hover:bg-overlay/10">
+        Explorar jogos
+      </a>
+    </div>
+  </div>
+
+  <dl class="mt-8 grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div class="chamfer border border-line/5 bg-surface p-4">
+      <dt class="lbl text-faint">Na biblioteca</dt>
+      <dd class="num mt-2 text-2xl font-bold text-fg">{{ counts.total }}</dd>
+    </div>
+    <div class="chamfer border border-line/5 bg-surface p-4">
+      <dt class="lbl text-faint">Em andamento</dt>
+      <dd class="num mt-2 text-2xl font-bold text-fg">{{ counts.playing + counts.paused }}</dd>
+    </div>
+    <div class="chamfer border border-line/5 bg-surface p-4">
+      <dt class="lbl text-faint">Lista de desejo</dt>
+      <dd class="num mt-2 text-2xl font-bold text-fg">{{ counts.wishlist }}</dd>
+    </div>
+    <div class="chamfer border border-line/5 bg-surface p-4">
+      <dt class="lbl text-faint">Concluídos</dt>
+      <dd class="num mt-2 text-2xl font-bold text-fg">{{ counts.completed }}</dd>
+    </div>
+  </dl>
+</section>
+
+{% if counts.total == 0 %}
+<section class="mx-auto max-w-6xl px-5 pb-8">
+  <div class="chamfer border border-brand/20 bg-surface p-8 text-center sm:p-12">
+    <span class="text-3xl text-brand" aria-hidden="true">◆</span>
+    <h2 class="mt-4 text-xl font-semibold text-fg">Sua biblioteca começa aqui</h2>
+    <p class="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-muted">
+      Adicione jogos pelo catálogo para acompanhar seu backlog, progresso e detonados nesta página.
+    </p>
+    <a href="/jogos" class="chamfer-sm mt-5 inline-flex bg-brand px-5 py-2.5 text-sm font-semibold text-onbrand">
+      Escolher jogos
+    </a>
+  </div>
+</section>
+{% else %}
+<section class="mx-auto max-w-6xl px-5 pb-8">
+  <div class="mb-5 flex items-end justify-between gap-3">
+    <div>
+      <h2 class="text-xl font-bold text-fg">Em andamento</h2>
+      <p class="mt-1 text-sm text-faint">Jogos que você está jogando ou pausou.</p>
+    </div>
+    <a href="/minha-biblioteca?status=playing" class="lbl text-brandink hover:underline">VER BIBLIOTECA</a>
+  </div>
+
+  {% if active_entries %}
+  <div class="grid gap-3 sm:grid-cols-2">
+    {% for entry in active_entries %}
+    <article class="chamfer flex gap-4 border border-line/5 bg-surface p-4">
+      {% if entry.game.cover_url %}
+      <img src="{{ entry.game.cover_url }}" alt="Capa de {{ entry.game.title }}"
+           class="h-20 w-16 shrink-0 object-cover">
+      {% else %}
+      <div class="chamfer-sm grid h-20 w-16 shrink-0 place-items-center bg-brand/10 text-2xl font-bold text-brandink">
+        {{ entry.game.title[0]|upper }}
+      </div>
+      {% endif %}
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <h3 class="min-w-0 truncate font-semibold text-fg">{{ entry.game.title }}</h3>
+          <span class="lbl text-faint">{{ entry.status.label }}</span>
+        </div>
+        <div class="prog-track mt-3">
+          {% for i in range(4) %}
+          <span class="seg{% if i < (entry.progress | progress_segments) %} on{% endif %}"></span>
+          {% endfor %}
+        </div>
+        <div class="mt-2 flex items-center justify-between">
+          <span class="lbl text-muted">{{ entry.progress | progress_label }}</span>
+          <a href="/minha-biblioteca/{{ entry.game.id }}" class="text-xs font-medium text-brandink hover:underline">
+            Atualizar
+          </a>
+        </div>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="chamfer border border-line/5 bg-surface p-5 text-sm text-muted">
+    Nenhum jogo em andamento agora. Sua biblioteca e lista de desejo continuam aqui.
+  </div>
+  {% endif %}
+</section>
+
+<section class="mx-auto max-w-6xl px-5 pb-8">
+  <div class="mb-5 flex items-end justify-between gap-3">
+    <div>
+      <h2 class="text-xl font-bold text-fg">Sua lista de desejo</h2>
+      <p class="mt-1 text-sm text-faint">Jogos que você quer jogar em seguida.</p>
+    </div>
+    <a href="/minha-biblioteca?status=want_to_play" class="lbl text-brandink hover:underline">VER TODOS</a>
+  </div>
+
+  {% if wishlist_entries %}
+  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    {% for entry in wishlist_entries %}
+    <a href="/jogos/{{ entry.game.slug }}"
+       class="chamfer border border-line/5 bg-surface p-4 transition hover:border-brand/40">
+      <p class="truncate font-semibold text-fg">{{ entry.game.title }}</p>
+      <p class="mt-1 text-xs text-faint">{{ entry.game.genre or 'Jogo' }}</p>
+      <span class="lbl mt-3 inline-block text-brandink">QUERO JOGAR</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="chamfer border border-line/5 bg-surface p-5 text-sm text-muted">
+    Sua lista de desejo está vazia.
+    <a href="/jogos" class="ml-1 font-medium text-brandink hover:underline">Encontrar jogos</a>
+  </div>
+  {% endif %}
+</section>
+
+{% if recommended_guides %}
+<section class="mx-auto max-w-6xl px-5 pb-12">
+  <div class="mb-5">
+    <h2 class="text-xl font-bold text-fg">Detonados para seus jogos</h2>
+    <p class="mt-1 text-sm text-faint">Guias publicados ligados à sua biblioteca.</p>
+  </div>
+  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    {% for guide in recommended_guides %}
+    <a href="/guias/{{ guide.slug }}"
+       class="chamfer border border-line/5 bg-surface p-4 transition hover:border-brand/40">
+      <span class="lbl text-brandink">{{ guide.game.title }}</span>
+      <h3 class="mt-2 font-semibold text-fg">{{ guide.title }}</h3>
+      {% if guide.summary %}
+      <p class="mt-2 line-clamp-2 text-sm text-muted">{{ guide.summary }}</p>
+      {% endif %}
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

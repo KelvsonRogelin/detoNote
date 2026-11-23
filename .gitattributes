@@ -1,0 +1,17 @@
+# Normaliza o fim de linha no repositorio (LF), independente do SO.
+* text=auto eol=lf
+
+# Arquivos binarios que nao devem sofrer conversao de fim de linha.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.jar binary
+*.apk binary
+*.keystore binary
+*.jks binary

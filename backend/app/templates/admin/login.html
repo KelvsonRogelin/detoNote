@@ -1,0 +1,46 @@
+{% extends "admin/base.html" %}
+{% block title %}Entrar — DetoNOTE Backoffice{% endblock %}
+
+{% block page %}
+<div class="fixed right-4 top-4 z-50">
+  {% include "_theme_toggle.html" %}
+</div>
+<div class="flex min-h-screen w-full items-center justify-center px-4">
+  <div class="w-full max-w-sm">
+    <div class="mb-8 text-center">
+      <img src="/static/img/detonote_logo.png" alt="DetoNOTE" class="mx-auto h-14 w-auto">
+      <h1 class="mt-4 text-xl font-semibold text-fg">DetoNOTE Backoffice</h1>
+      <p class="mt-1 text-sm text-faint">Publique jogos e detonados</p>
+    </div>
+
+    {% if error %}
+    <div class="chamfer-sm mb-4 border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
+      {{ error }}
+    </div>
+    {% endif %}
+
+    <form method="post" action="/admin/login" class="chamfer space-y-4 border border-line/5 bg-surface p-6">
+      <div>
+        <label for="email" class="lbl mb-1.5 block text-muted">E-mail</label>
+        <input id="email" name="email" type="email" required autocomplete="username"
+               class="chamfer-sm w-full border border-line/10 bg-canvas px-3 py-2 text-sm text-fg outline-none focus:border-brand"
+               placeholder="admin@gamehub.app">
+      </div>
+      <div>
+        <label for="password" class="lbl mb-1.5 block text-muted">Senha</label>
+        <input id="password" name="password" type="password" required autocomplete="current-password"
+               class="chamfer-sm w-full border border-line/10 bg-canvas px-3 py-2 text-sm text-fg outline-none focus:border-brand"
+               placeholder="••••••••">
+      </div>
+      <button type="submit"
+              class="chamfer-sm w-full bg-brand px-4 py-2.5 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
+        Entrar
+      </button>
+    </form>
+
+    <p class="mt-6 text-center text-xs text-faint">
+      Acesso restrito a administradores. Usuários comuns usam o app mobile.
+    </p>
+  </div>
+</div>
+{% endblock %}

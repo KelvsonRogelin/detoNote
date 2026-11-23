@@ -1,0 +1,176 @@
+{% extends "admin/base.html" %}
+{% set is_edit = guide is not none %}
+{% set f = form or {} %}
+{% block title %}{{ 'Editar guia' if is_edit else 'Novo guia' }} — DetoNOTE Backoffice{% endblock %}
+{% block heading %}{{ 'Editar guia' if is_edit else 'Novo guia' }}{% endblock %}
+{% block subheading %}{{ guide.title if is_edit else 'Criar um detonado ou guia' }}{% endblock %}
+
+{% block content %}
+{% set title_value = f.get('title', guide.title if guide else '') %}
+{% set slug_value = f.get('slug', guide.slug if guide else '') %}
+{% set type_value = f.get('type', guide.type.value if guide else 'walkthrough') %}
+{% set summary_value = f.get('summary', (guide.summary or '') if guide else '') %}
+{% set spoiler_value = f.get('spoiler_level', guide.spoiler_level.value if guide else 'none') %}
+{% set status_value = f.get('status', guide.status.value if guide else 'draft') %}
+{% set source_value = f.get('source', (guide.source or '') if guide else '') %}
+{% set license_value = f.get('license', (guide.license or '') if guide else '') %}
+{% set field_class = "chamfer-sm w-full border border-line/10 bg-canvas px-3 py-2 text-sm text-fg placeholder:text-faint focus:border-brand focus:outline-none" %}
+{% set label_class = "lbl mb-1 block text-muted" %}
+
+<section class="chamfer max-w-4xl border border-line/5 bg-surface">
+  <form method="post"
+        action="{{ '/admin/guias/' ~ guide.id ~ '/editar' if is_edit else '/admin/guias/novo' }}"
+        class="space-y-5 p-5">
+    {% if error %}
+    <div class="chamfer-sm border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{{ error }}</div>
+    {% endif %}
+
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div class="sm:col-span-2">
+        <label class="{{ label_class }}" for="title">Título *</label>
+        <input class="{{ field_class }}" id="title" name="title" required maxlength="200" value="{{ title_value }}">
+      </div>
+      <div>
+        <label class="{{ label_class }}" for="game_id">Jogo *</label>
+        <select class="{{ field_class }}" id="game_id" name="game_id" required>
+          <option value="">Selecione um jogo</option>
+          {% for game in games %}
+          <option value="{{ game.id }}" {% if selected_game_id == game.id %}selected{% endif %}>{{ game.title }}</option>
+          {% endfor %}
+        </select>
+        {% if not games %}
+        <p class="mt-1 text-xs text-warning">Cadastre um jogo antes de criar o guia.</p>
+        {% endif %}
+      </div>
+      <div>
+        <label class="{{ label_class }}" for="slug">Slug (opcional)</label>
+        <input class="{{ field_class }}" id="slug" name="slug" maxlength="220" value="{{ slug_value }}" placeholder="gerado pelo título">
+      </div>
+      <div>
+        <label class="{{ label_class }}" for="guide_type">Tipo</label>
+        <select class="{{ field_class }}" id="guide_type" name="guide_type">
+          {% for item in guide_types %}
+          <option value="{{ item.value }}" {% if type_value == item.value %}selected{% endif %}>{{ item.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="{{ label_class }}" for="spoiler_level">Nível de spoilers</label>
+        <select class="{{ field_class }}" id="spoiler_level" name="spoiler_level">
+          {% for item in spoiler_levels %}
+          <option value="{{ item.value }}" {% if spoiler_value == item.value %}selected{% endif %}>{{ item.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="{{ label_class }}" for="guide_status">Status</label>
+        <select class="{{ field_class }}" id="guide_status" name="guide_status">
+          {% for item in guide_statuses %}
+          <option value="{{ item.value }}" {% if status_value == item.value %}selected{% endif %}>{{ item.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="sm:col-span-2">
+        <label class="{{ label_class }}" for="summary">Resumo</label>
+        <textarea class="{{ field_class }}" id="summary" name="summary" rows="3" maxlength="500">{{ summary_value }}</textarea>
+      </div>
+      <div>
+        <label class="{{ label_class }}" for="source">Fonte / autoria</label>
+        <input class="{{ field_class }}" id="source" name="source" maxlength="300" value="{{ source_value }}">
+      </div>
+      <div>
+        <label class="{{ label_class }}" for="license">Licença</label>
+        <input class="{{ field_class }}" id="license" name="license" maxlength="120" value="{{ license_value }}">
+      </div>
+    </div>
+
+    <div class="flex items-center justify-end gap-2 border-t border-line/5 pt-4">
+      <a href="/admin/guias" class="chamfer-sm border border-line/10 px-3 py-1.5 text-sm text-muted hover:bg-overlay/5">Voltar</a>
+      <button type="submit" {% if not games %}disabled{% endif %}
+              class="chamfer-sm bg-brand px-4 py-1.5 text-sm font-semibold text-onbrand hover:bg-brand-deep disabled:opacity-50">
+        {{ 'Salvar alterações' if is_edit else 'Criar guia' }}
+      </button>
+    </div>
+  </form>
+</section>
+
+{% if is_edit %}
+<section class="chamfer max-w-4xl border border-line/5 bg-surface">
+  <header class="border-b border-line/5 px-5 py-3">
+    <h2 class="text-sm font-semibold text-fg">Seções e etapas</h2>
+    <p class="text-xs text-faint">Edite conteúdo e posição; a ordem é atualizada na página pública do guia.</p>
+  </header>
+
+  <div class="space-y-4 p-5">
+    {% for section in guide.sections %}
+    <article class="chamfer-sm border border-line/10 bg-canvas p-4">
+      <form method="post" action="/admin/guias/{{ guide.id }}/secoes/{{ section.id }}/editar"
+            class="grid gap-3 sm:grid-cols-[5rem_1fr]">
+        <div>
+          <label class="{{ label_class }}" for="position-{{ section.id }}">Posição</label>
+          <input class="{{ field_class }}" id="position-{{ section.id }}" name="position" type="number" min="1" value="{{ section.position }}">
+        </div>
+        <div>
+          <label class="{{ label_class }}" for="section-title-{{ section.id }}">Título da seção</label>
+          <input class="{{ field_class }}" id="section-title-{{ section.id }}" name="title" required maxlength="200" value="{{ section.title }}">
+        </div>
+        <div class="sm:col-span-2">
+          <label class="{{ label_class }}" for="section-content-{{ section.id }}">Conteúdo</label>
+          <textarea class="{{ field_class }}" id="section-content-{{ section.id }}" name="content" rows="6" required>{{ section.content }}</textarea>
+        </div>
+        <div class="flex justify-end sm:col-span-2">
+          <button type="submit" class="chamfer-sm bg-brand px-3 py-1.5 text-xs font-semibold text-onbrand hover:bg-brand-deep">Salvar seção</button>
+        </div>
+      </form>
+      <form method="post" action="/admin/guias/{{ guide.id }}/secoes/{{ section.id }}/excluir"
+            class="mt-2 flex justify-end"
+            data-confirm-title="Excluir seção"
+            data-confirm-action="Excluir seção"
+            data-confirm="Excluir a seção “{{ section.title }}”? O progresso de leitura associado também será removido.">
+        <button type="submit" class="chamfer-sm border border-danger/30 px-3 py-1.5 text-xs text-danger hover:bg-danger/10">Excluir seção</button>
+      </form>
+    </article>
+    {% else %}
+    <p class="text-sm text-faint">Este guia ainda não tem seções.</p>
+    {% endfor %}
+
+    <form method="post" action="/admin/guias/{{ guide.id }}/secoes"
+          class="chamfer-sm border border-dashed border-line/15 bg-canvas p-4">
+      <h3 class="mb-3 text-sm font-semibold text-fg">Adicionar seção</h3>
+      <div class="grid gap-3 sm:grid-cols-[5rem_1fr]">
+        <div>
+          <label class="{{ label_class }}" for="new-position">Posição</label>
+          <input class="{{ field_class }}" id="new-position" name="position" type="number" min="1" placeholder="{{ guide.sections|length + 1 }}">
+        </div>
+        <div>
+          <label class="{{ label_class }}" for="new-title">Título *</label>
+          <input class="{{ field_class }}" id="new-title" name="title" required maxlength="200" placeholder="Ex.: Capítulo 1">
+        </div>
+        <div class="sm:col-span-2">
+          <label class="{{ label_class }}" for="new-content">Conteúdo *</label>
+          <textarea class="{{ field_class }}" id="new-content" name="content" rows="6" required></textarea>
+        </div>
+      </div>
+      <div class="mt-3 flex justify-end">
+        <button type="submit" class="chamfer-sm bg-brand px-3 py-1.5 text-xs font-semibold text-onbrand hover:bg-brand-deep">Adicionar seção</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="chamfer max-w-4xl border border-danger/20 bg-surface">
+  <div class="flex items-center justify-between gap-4 px-5 py-3">
+    <div>
+      <h2 class="text-sm font-semibold text-fg">Excluir guia</h2>
+      <p class="text-xs text-faint">Remove as seções e o progresso de leitura associado.</p>
+    </div>
+    <form method="post" action="/admin/guias/{{ guide.id }}/excluir"
+          data-confirm-title="Excluir guia"
+          data-confirm-action="Excluir guia"
+          data-confirm="Excluir “{{ guide.title }}”? As seções e o progresso de leitura associado também serão removidos.">
+      <button type="submit" class="chamfer-sm border border-danger/30 px-3 py-1.5 text-xs text-danger hover:bg-danger/10">Excluir guia</button>
+    </form>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

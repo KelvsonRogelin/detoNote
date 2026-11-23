@@ -1,0 +1,119 @@
+{% extends "web/base.html" %}
+{% block title %}{{ entry.game.title }} — Minha Biblioteca{% endblock %}
+{% block description %}Edite o status, o progresso e as anotações de {{ entry.game.title }} na sua biblioteca DetoNOTE.{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-3xl px-5 pt-12 sm:pt-16">
+  <a href="/minha-biblioteca" class="text-xs text-faint hover:text-muted">← Minha Biblioteca</a>
+
+  <div class="mt-6 flex items-center gap-4">
+    {% if entry.game.cover_url %}
+    <img src="{{ entry.game.cover_url }}" alt="Capa de {{ entry.game.title }}" class="chamfer-sm h-20 w-20 object-cover">
+    {% else %}
+    <span class="chamfer-sm grid h-20 w-20 place-items-center bg-gradient-to-br from-brand/40 to-accent/20 text-2xl font-bold text-fg/90">
+      {{ entry.game.title[0]|upper }}
+    </span>
+    {% endif %}
+    <div class="min-w-0">
+      <h1 class="truncate text-2xl font-bold tracking-tight text-fg sm:text-3xl">{{ entry.game.title }}</h1>
+      <p class="mt-1 text-sm text-muted">
+        {{ entry.game.genre or 'Jogo' }}{% if entry.game.release_date %} · {{ entry.game.release_date.year }}{% endif %}
+      </p>
+    </div>
+  </div>
+
+  <form method="post" action="/minha-biblioteca/{{ entry.game_id }}" class="mt-8 space-y-6">
+    <div class="grid gap-4 sm:grid-cols-3">
+      <div>
+        <label for="status" class="lbl text-muted">Status</label>
+        <select id="status" name="status" required
+                class="chamfer-sm mt-1.5 w-full border border-line/10 bg-surface px-4 py-2.5 text-sm text-fg focus:border-brand focus:outline-none">
+          {% for item in statuses %}
+          <option value="{{ item.value }}" {% if entry.status == item %}selected{% endif %}>{{ item.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div>
+        <label for="platform_id" class="lbl text-muted">Plataforma</label>
+        <select id="platform_id" name="platform_id"
+                class="chamfer-sm mt-1.5 w-full border border-line/10 bg-surface px-4 py-2.5 text-sm text-fg focus:border-brand focus:outline-none">
+          <option value="">Não definida</option>
+          {% for platform in platforms %}
+          <option value="{{ platform.id }}" {% if entry.platform_id == platform.id %}selected{% endif %}>{{ platform.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div>
+        <label for="priority" class="lbl text-muted">Prioridade</label>
+        <select id="priority" name="priority"
+                class="chamfer-sm mt-1.5 w-full border border-line/10 bg-surface px-4 py-2.5 text-sm text-fg focus:border-brand focus:outline-none">
+          <option value="">Sem prioridade</option>
+          {% for item in priorities %}
+          <option value="{{ item.value }}" {% if entry.priority == item %}selected{% endif %}>{{ item.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    {# Progresso em marcos ancorados: 5 estagios, trilha de 4 segmentos. #}
+    <div>
+      <div class="flex items-center justify-between">
+        <span class="lbl text-muted">Progresso</span>
+        <span class="lbl text-faint">{{ entry.progress | progress_label }} · {{ entry.progress | progress_milestone }}%</span>
+      </div>
+      {% set lit = entry.progress | progress_segments %}
+      <div class="prog-track mt-2">
+        {% for i in range(4) %}
+        <span class="seg{% if i < lit %} on{% endif %}"></span>
+        {% endfor %}
+      </div>
+      <div class="picker mt-3">
+        {% for value, label in progress_milestones %}
+        <label class="pick">
+          <input type="radio" name="progress" value="{{ value }}"
+                 {% if (entry.progress | progress_milestone) == value %}checked{% endif %}>
+          <span>{{ label }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div>
+      <label for="private_note" class="lbl text-muted">Anotação privada</label>
+      <textarea id="private_note" name="private_note" rows="4" maxlength="1000"
+                placeholder="Suas notas sobre este jogo (só você vê)."
+                class="chamfer-sm mt-1.5 w-full border border-line/10 bg-surface px-4 py-2.5 text-sm text-fg placeholder:text-faint focus:border-brand focus:outline-none">{{ entry.private_note or '' }}</textarea>
+    </div>
+
+    {# Platina: marco separado, nao entra no progresso. #}
+    <div class="plat chamfer-sm">
+      <div>
+        <p class="lbl text-warning">Platina</p>
+        <p class="mt-0.5 text-xs text-muted">Marco separado — não é progresso.</p>
+      </div>
+      <label class="flex items-center gap-2">
+        <input type="checkbox" name="platinum" value="on" {% if entry.platinum_achieved %}checked{% endif %}
+               class="h-4 w-4 rounded border-line/20 bg-canvas accent-brand focus:ring-brand/50">
+        <span class="num text-xs text-fg">100%</span>
+      </label>
+    </div>
+
+    <div class="flex flex-wrap gap-3">
+      <button type="submit" class="chamfer-sm bg-brand px-5 py-2.5 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
+        Salvar alterações
+      </button>
+      <a href="/jogos/{{ entry.game.slug }}" class="chamfer-sm border border-line/10 bg-overlay/5 px-5 py-2.5 text-sm font-semibold text-fg transition hover:bg-overlay/10">
+        Ver detalhes do jogo
+      </a>
+    </div>
+  </form>
+
+  <form method="post" action="/minha-biblioteca/{{ entry.game_id }}/remover" class="mt-6 border-t border-line/5 pt-6">
+    <button type="submit" class="chamfer-sm border border-danger/30 bg-danger/10 px-5 py-2.5 text-sm font-semibold text-danger transition hover:bg-danger/20">
+      Remover da biblioteca
+    </button>
+  </form>
+</section>
+{% endblock %}

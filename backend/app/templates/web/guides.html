@@ -1,0 +1,47 @@
+{% extends "web/base.html" %}
+{% block title %}Detonados e guias — DetoNOTE{% endblock %}
+{% block description %}Detonados passo a passo e guias do DetoNOTE: escolha o jogo, siga as seções e acompanhe sua leitura.{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-6xl px-5 pt-12 sm:pt-16">
+  <h1 class="text-3xl font-bold tracking-tight text-fg sm:text-4xl">Detonados e guias</h1>
+  <p class="mt-3 max-w-2xl text-sm leading-relaxed text-muted">
+    Guias organizados em seções: siga na ordem, sem perder o fio da meada. Cada guia indica
+    o nível de spoiler antes de você abrir.
+  </p>
+
+  <form class="mt-8 flex max-w-xl gap-3" method="get" action="/guias">
+    <input type="search" name="q" value="{{ q }}" placeholder="Buscar por guia ou jogo…"
+           class="chamfer-sm w-full border border-line/10 bg-surface px-4 py-2.5 text-sm text-fg placeholder:text-faint focus:border-brand focus:outline-none">
+    <button type="submit" class="chamfer-sm shrink-0 bg-brand px-5 py-2.5 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
+      Buscar
+    </button>
+  </form>
+
+  {% if guides %}
+  <div class="mt-8 grid gap-4 md:grid-cols-2">
+    {% for guide in guides %}
+    <a href="/guias/{{ guide.slug }}"
+       class="chamfer group flex flex-col border border-line/5 bg-surface p-5 transition hover:border-brand/40">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="chamfer-sm bg-brand/15 px-2 py-0.5 text-[11px] font-medium text-brandink">{{ guide.type.label }}</span>
+        <span class="chamfer-sm bg-overlay/5 px-2 py-0.5 text-[11px] text-muted">{{ guide.spoiler_level.label }}</span>
+      </div>
+      <h2 class="mt-3 text-base font-semibold text-fg group-hover:text-brandink">{{ guide.title }}</h2>
+      <p class="mt-1 text-xs text-faint">{{ guide.game.title }}</p>
+      {% if guide.summary %}
+      <p class="mt-3 text-sm leading-relaxed text-muted">{{ guide.summary }}</p>
+      {% endif %}
+      <p class="mt-4 text-xs text-faint">{{ guide.sections|length }} seç{{ 'ão' if guide.sections|length == 1 else 'ões' }}</p>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="chamfer mt-8 border border-line/5 bg-surface p-10 text-center">
+    <p class="text-sm text-muted">
+      {% if q %}Nenhum detonado encontrado para “{{ q }}”.{% else %}Nenhum detonado publicado ainda.{% endif %}
+    </p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

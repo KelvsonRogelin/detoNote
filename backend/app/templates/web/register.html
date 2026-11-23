@@ -1,0 +1,44 @@
+{% extends "web/base.html" %}
+{% block title %}Criar conta — DetoNOTE{% endblock %}
+{% block description %}Crie sua conta DetoNOTE e comece a montar seu backlog e acompanhar seus jogos.{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-md px-5 py-16">
+  <h1 class="text-2xl font-bold tracking-tight text-fg">Criar sua conta</h1>
+  <p class="mt-2 text-sm text-muted">
+    É grátis. A mesma conta funciona no portal e no app.
+  </p>
+
+  {% if error %}
+  <div class="chamfer-sm mt-6 border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">{{ error }}</div>
+  {% endif %}
+
+  <form method="post" action="/criar-conta" class="mt-6 space-y-4">
+    <input type="hidden" name="next" value="{{ next or '' }}">
+    <div>
+      <label for="name" class="lbl text-muted">Nome</label>
+      <input id="name" type="text" name="name" required minlength="2" maxlength="120" autocomplete="name" value="{{ name or '' }}"
+             class="chamfer-sm mt-1.5 w-full border border-line/10 bg-surface px-4 py-2.5 text-sm text-fg placeholder:text-faint focus:border-brand focus:outline-none">
+    </div>
+    <div>
+      <label for="email" class="lbl text-muted">E-mail</label>
+      <input id="email" type="email" name="email" required autocomplete="email" value="{{ email or '' }}"
+             class="chamfer-sm mt-1.5 w-full border border-line/10 bg-surface px-4 py-2.5 text-sm text-fg placeholder:text-faint focus:border-brand focus:outline-none">
+    </div>
+    <div>
+      <label for="password" class="lbl text-muted">Senha</label>
+      <input id="password" type="password" name="password" required minlength="8" maxlength="128" autocomplete="new-password"
+             class="chamfer-sm mt-1.5 w-full border border-line/10 bg-surface px-4 py-2.5 text-sm text-fg focus:border-brand focus:outline-none">
+      <p class="mt-1.5 text-xs text-faint">Mínimo de 8 caracteres.</p>
+    </div>
+    <button type="submit" class="chamfer-sm w-full bg-brand px-5 py-2.5 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
+      Criar conta
+    </button>
+  </form>
+
+  <p class="mt-6 text-sm text-muted">
+    Já tem conta?
+    <a href="/entrar{% if next %}?next={{ next }}{% endif %}" class="font-medium text-brandink hover:underline">Entrar</a>
+  </p>
+</section>
+{% endblock %}
