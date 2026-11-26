@@ -1,0 +1,4 @@
+title,slug,genre,description,cover_url,release_date,developer,publisher,is_new_release,platforms
+Hollow Knight,hollow-knight,Metroidvania,Metroidvania de exploracao 2D com enfase em descoberta.,/static/img/games/hollow-knight.jpg,2017-02-24,Team Cherry,Team Cherry,nao,PC; Nintendo Switch
+Celeste,celeste,Plataforma,Plataforma de precisao com historia sobre superacao.,/static/img/games/celeste.jpg,2018-01-25,Maddy Makes Games,Maddy Makes Games,nao,PC; Nintendo Switch
+Baldur's Gate 3,baldurs-gate-3,RPG,RPG por turnos baseado em Dungeons and Dragons.,/static/img/games/baldurs-gate-3.jpg,2023-08-03,Larian Studios,Larian Studios,sim,PC; PlayStation 5

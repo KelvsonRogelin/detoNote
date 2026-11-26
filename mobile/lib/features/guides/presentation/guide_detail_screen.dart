@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/models/guide.dart';
 import '../../../core/network/api_exception.dart';
@@ -272,11 +274,112 @@ class _SectionTile extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Text(
-            section.content,
-            style: TextStyle(color: AppColors.textMuted, fontSize: 14, height: 1.5),
-          ),
+          _GuideMarkdown(data: section.content),
         ],
+      ),
+    );
+  }
+}
+
+/// Renderiza o conteudo da secao (Markdown escrito no backoffice) com a
+/// tipografia do app. Links abrem no navegador.
+class _GuideMarkdown extends StatelessWidget {
+  const _GuideMarkdown({required this.data});
+
+  final String data;
+
+  Future<void> _openLink(BuildContext context, String? href) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final Uri? uri = href == null ? null : Uri.tryParse(href);
+    if (uri == null || !uri.hasScheme) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Link indisponível.')));
+      return;
+    }
+    final bool launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!launched) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Não foi possível abrir o link.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MarkdownBody(
+      data: data,
+      selectable: true,
+      onTapLink: (String text, String? href, String title) => _openLink(context, href),
+      styleSheet: MarkdownStyleSheet(
+        p: TextStyle(color: AppColors.textMuted, fontSize: 14, height: 1.5),
+        strong: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w700),
+        em: const TextStyle(fontStyle: FontStyle.italic),
+        a: TextStyle(color: AppColors.brandSoft, decoration: TextDecoration.underline),
+        h1: TextStyle(
+          color: AppColors.textPrimary,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          height: 1.3,
+        ),
+        h2: TextStyle(
+          color: AppColors.textPrimary,
+          fontSize: 16.5,
+          fontWeight: FontWeight.w700,
+          height: 1.3,
+        ),
+        h3: TextStyle(
+          color: AppColors.textPrimary,
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          height: 1.3,
+        ),
+        h4: TextStyle(
+          color: AppColors.textPrimary,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+        h5: TextStyle(
+          color: AppColors.textPrimary,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+        ),
+        h6: TextStyle(
+          color: AppColors.textMuted,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+        listBullet: TextStyle(color: AppColors.textMuted, fontSize: 14),
+        listIndent: 18,
+        blockSpacing: 8,
+        code: TextStyle(
+          fontFamily: GhFonts.label,
+          fontSize: 12.5,
+          color: AppColors.brandSoft,
+          backgroundColor: AppColors.surfaceHigh,
+        ),
+        codeblockPadding: const EdgeInsets.all(12),
+        codeblockDecoration: BoxDecoration(
+          color: AppColors.surfaceHigh,
+          border: Border.all(color: AppColors.border),
+        ),
+        blockquote: TextStyle(color: AppColors.textMuted, fontStyle: FontStyle.italic),
+        blockquotePadding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+        blockquoteDecoration: BoxDecoration(
+          color: AppColors.brand.withValues(alpha: 0.06),
+          border: Border(left: BorderSide(color: AppColors.brand, width: 3)),
+        ),
+        horizontalRuleDecoration: BoxDecoration(
+          border: Border(top: BorderSide(color: AppColors.border)),
+        ),
+        tableHead: TextStyle(
+          color: AppColors.textPrimary,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+        tableBody: TextStyle(color: AppColors.textMuted, fontSize: 13),
+        tableBorder: TableBorder.all(color: AppColors.border),
+        tableCellsPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       ),
     );
   }

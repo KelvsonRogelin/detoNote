@@ -12,6 +12,18 @@ enum AuthStatus {
   unauthenticated,
 }
 
+/// Resultado da solicitacao de redefinicao exibido no dialogo de login.
+class PasswordResetResult {
+  const PasswordResetResult({this.errorMessage, this.resetUrl});
+
+  /// Mensagem de erro da API; `null` quando a solicitacao foi aceita.
+  final String? errorMessage;
+
+  /// Link direto para trocar a senha. Só vem preenchido em desenvolvimento,
+  /// quando o backend devolve o `reset_path` em vez de enviar por e-mail.
+  final String? resetUrl;
+}
+
 /// Estado de autenticacao do app (ChangeNotifier: sem dependencia externa).
 class AuthController extends ChangeNotifier {
   AuthController({
@@ -69,6 +81,45 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> logout() => _clearSession();
+
+  /// Solicita a redefinicao de senha; devolve o erro apenas se a API falhar.
+  ///
+  /// Em desenvolvimento a API tambem devolve o link, que o dialogo exibe na
+  /// tela para o usuario trocar a senha sem depender de e-mail.
+  Future<PasswordResetResult> requestPasswordReset({
+    required String email,
+  }) async {
+    _busy = true;
+    notifyListeners();
+    try {
+      final String? resetUrl = await _repository.requestPasswordReset(
+        email: email,
+      );
+      return PasswordResetResult(resetUrl: resetUrl);
+    } on ApiException catch (error) {
+      return PasswordResetResult(errorMessage: error.message);
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Exclui a conta no servidor e limpa a sessão salva neste dispositivo.
+  /// Devolve `null` em caso de sucesso ou a mensagem da API quando falha.
+  Future<String?> deleteAccount() async {
+    _busy = true;
+    notifyListeners();
+    try {
+      await _repository.deleteAccount();
+      await _clearSession();
+      return null;
+    } on ApiException catch (error) {
+      return error.message;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
 
   /// Troca a senha do jogador logado. Devolve `null` quando da certo ou a
   /// mensagem de erro da API para exibir na tela.

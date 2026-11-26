@@ -22,9 +22,13 @@ from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from app.core.challenges import compute_end_date, today
 from app.core.security import hash_password
 from app.db.session import SessionLocal
 from app.models import (
+    Challenge,
+    ChallengeStatus,
+    ChallengeUnit,
     Game,
     GameOffer,
     GamePlatform,
@@ -34,6 +38,7 @@ from app.models import (
     GuideStatus,
     GuideType,
     Platform,
+    PlayCheckin,
     Priority,
     Review,
     ReviewVisibility,
@@ -208,6 +213,24 @@ PLAYER_TWO_LIBRARY = [
     ("baldurs-gate-3", GameStatus.COMPLETED, "PC", 100, None, True, None),
     ("stardew-valley", GameStatus.PLAYING, "PC", 50, None, False, None),
 ]
+
+# Desafios de demonstracao. Uma vez que o progresso e derivado da biblioteca
+# (jogos concluidos dentro do periodo), estes exemplos cobrem os tres estados:
+# um concluido, um em andamento e um nao cumprido.
+# Tupla: (titulo, meta de jogos, dias atras do inicio, valor, unidade)
+PLAYER_CHALLENGES = [
+    ("Zerar 4 jogos em 1 mês", 4, 15, 1, ChallengeUnit.MONTHS),
+    ("Zerar 10 jogos em 1 ano", 10, 20, 1, ChallengeUnit.YEARS),
+    ("Zerar 5 jogos em 3 dias", 5, 10, 3, ChallengeUnit.DAYS),
+]
+
+PLAYER_TWO_CHALLENGES = [
+    ("Zerar 2 jogos em 1 mês", 2, 15, 1, ChallengeUnit.MONTHS),
+]
+
+# Dias de check-in consecutivos (incluindo hoje), para demonstrar a constancia.
+PLAYER_CHECKIN_DAYS = 3
+PLAYER_TWO_CHECKIN_DAYS = 1
 
 # Avaliacoes de demonstracao.
 # Tupla: (slug do jogo, nota, titulo, texto, tem_spoiler, visibilidade)
@@ -631,6 +654,40 @@ def _seed_reviews(
     return len(definitions)
 
 
+def _seed_challenges(db: Session, user: User, definitions: list[tuple]) -> int:
+    """Cria desafios de demonstracao com periodos que ja comecaram."""
+    if db.scalar(select(Challenge).where(Challenge.user_id == user.id)):
+        return 0
+
+    reference = today()
+    for title, target, days_ago, value, unit in definitions:
+        start = reference - timedelta(days=days_ago)
+        db.add(
+            Challenge(
+                user_id=user.id,
+                title=title,
+                target_count=target,
+                start_date=start,
+                end_date=compute_end_date(start, value, unit),
+                status=ChallengeStatus.ACTIVE,
+            )
+        )
+    db.flush()
+    return len(definitions)
+
+
+def _seed_checkins(db: Session, user: User, days: int) -> int:
+    """Registra check-ins nos ultimos `days` dias (incluindo hoje)."""
+    if db.scalar(select(PlayCheckin).where(PlayCheckin.user_id == user.id)):
+        return 0
+
+    reference = today()
+    for offset in range(days):
+        db.add(PlayCheckin(user_id=user.id, checked_on=reference - timedelta(days=offset)))
+    db.flush()
+    return days
+
+
 def _seed_offers(db: Session, games: dict[str, Game], platforms: dict[str, Platform]) -> int:
     """Cria as ofertas de demonstracao (links de afiliado ficticios)."""
     if db.scalar(select(GameOffer.id).limit(1)) is not None:
@@ -694,6 +751,10 @@ def seed(db: Session, *, reset: bool = False, verbose: bool = True) -> None:
     _seed_library(db, player_two, PLAYER_TWO_LIBRARY, games, platforms)
     _seed_reviews(db, player, PLAYER_REVIEWS, games)
     _seed_reviews(db, player_two, PLAYER_TWO_REVIEWS, games)
+    _seed_challenges(db, player, PLAYER_CHALLENGES)
+    _seed_challenges(db, player_two, PLAYER_TWO_CHALLENGES)
+    _seed_checkins(db, player, PLAYER_CHECKIN_DAYS)
+    _seed_checkins(db, player_two, PLAYER_TWO_CHECKIN_DAYS)
     offers_count = _seed_offers(db, games, platforms)
 
     db.commit()
@@ -709,6 +770,14 @@ def seed(db: Session, *, reset: bool = False, verbose: bool = True) -> None:
             f"{len(PLAYER_TWO_LIBRARY)} jogos (Ana)"
         )
         print(f"  Avaliações : {len(PLAYER_REVIEWS)} (player) + {len(PLAYER_TWO_REVIEWS)} (Ana)")
+        print(
+            f"  Desafios   : {len(PLAYER_CHALLENGES)} (player) + "
+            f"{len(PLAYER_TWO_CHALLENGES)} (Ana), progresso pela biblioteca"
+        )
+        print(
+            f"  Check-ins  : {PLAYER_CHECKIN_DAYS} dias (player) + "
+            f"{PLAYER_TWO_CHECKIN_DAYS} dia (Ana)"
+        )
         print(
             f"  Detonados  : {len(GUIDES)} guias "
             f"({sum(1 for g in GUIDES if g['status'] is GuideStatus.PUBLISHED)} publicados)"

@@ -18,18 +18,38 @@ from urllib.parse import urlencode
 
 import qrcode
 import qrcode.image.svg
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.challenges import (
+    checkin_stats,
+    compute_end_date,
+    default_title,
+    register_checkin,
+    sync_challenges,
+    today,
+)
 from app.core.config import BASE_DIR, settings
+from app.core.markdown import render_markdown
+from app.core.password_reset import (
+    build_password_reset_path,
+    is_password_reset_token_valid,
+    prepare_password_reset,
+    reset_password,
+    send_password_reset_email,
+)
 from app.core.security import hash_password, verify_password
+from app.core.uploads import remove_support_attachment, save_support_attachment
 from app.db.session import get_db
 from app.models import (
     PRIORITY_ORDER,
+    Challenge,
+    ChallengeStatus,
+    ChallengeUnit,
     Game,
     GamePlatform,
     GameStatus,
@@ -37,35 +57,51 @@ from app.models import (
     GuideStatus,
     Platform,
     Priority,
+    SupportRequest,
+    SupportRequestStatus,
+    SupportRequestType,
     User,
     UserGame,
 )
-from app.schemas import UserCreate
+from app.schemas import ChallengeCreate, ChallengeRead, PasswordResetRequest, UserCreate
 from app.web.deps import CurrentPlayer, OptionalPlayer
 from app.web.session import create_player_cookie
 
 TEMPLATES_DIR = Path(BASE_DIR) / "app" / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+# Conteudo dos guias e escrito em Markdown no backoffice e convertido aqui.
+templates.env.filters["markdown"] = render_markdown
 
 router = APIRouter(include_in_schema=False)
 
-# Itens de navegacao publicos do portal.
+# Itens de navegacao do portal exibidos no header, na ordem.
+# "Baixar o app" fica de fora porque ja existe o botao de destaque no header.
 WEB_NAV: tuple[tuple[str, str], ...] = (
     ("Início", "/"),
     ("Jogos", "/jogos"),
     ("Detonados", "/guias"),
-    ("Baixar o app", "/baixar"),
+    ("Doações", "/doacoes"),
 )
 
-# Navegacao exibida apenas para o jogador logado.
-PLAYER_NAV: tuple[tuple[str, str], ...] = (("Minha Biblioteca", "/minha-biblioteca"),)
+# Navegacao exibida apenas para o jogador logado (continua o header).
+PLAYER_NAV: tuple[tuple[str, str], ...] = (
+    ("Biblioteca", "/minha-biblioteca"),
+    ("Desafios", "/desafios"),
+    ("Suporte", "/suporte"),
+)
 
 # Limite de itens exibidos nas listagens publicas (catalogo pequeno por ora).
 LIST_LIMIT = 60
 
+# Itens por pagina no catalogo de jogos (multiplo do grid de 3 colunas).
+CATALOG_PAGE_SIZE = 24
+
 LOGIN_URL = "/entrar"
 REGISTER_URL = "/criar-conta"
 LIBRARY_URL = "/minha-biblioteca"
+CHALLENGE_URL = "/desafios"
+SUPPORT_URL = "/suporte"
+DONATION_URL = "/doacoes"
 PLAYER_COOKIE_MAX_AGE = 60 * 60 * 24 * 30  # 30 dias
 
 STEPS = (
@@ -332,6 +368,23 @@ def download(request: Request, player: OptionalPlayer) -> HTMLResponse:
     )
 
 
+@router.get("/doacoes", response_class=HTMLResponse)
+def donations_page(request: Request, player: OptionalPlayer) -> HTMLResponse:
+    """Pagina de doacoes: QR Code, link e o widget do LivePix."""
+    return templates.TemplateResponse(
+        request,
+        "web/donations.html",
+        _context(
+            request,
+            active=DONATION_URL,
+            player=player,
+            donation_url=settings.donation_url,
+            donation_widget_url=settings.donation_widget_url,
+            qr_svg=_qr_svg(settings.donation_url),
+        ),
+    )
+
+
 # ---------------------------------------------------------------------------
 # Catalogo publico (W2): lista com busca/filtros e detalhe do jogo
 # ---------------------------------------------------------------------------
@@ -351,6 +404,22 @@ def _catalog_filters(db: Session) -> dict:
     }
 
 
+def _page_numbers(current: int, total_pages: int, window: int = 7) -> list[int | None]:
+    """Numeros de pagina a exibir no paginador; None representa as reticencias."""
+    if total_pages <= window:
+        return list(range(1, total_pages + 1))
+    pages: list[int | None] = [1]
+    start = max(2, current - 1)
+    end = min(total_pages - 1, current + 1)
+    if start > 2:
+        pages.append(None)
+    pages.extend(range(start, end + 1))
+    if end < total_pages - 1:
+        pages.append(None)
+    pages.append(total_pages)
+    return pages
+
+
 @router.get("/jogos", response_class=HTMLResponse)
 def games_catalog(
     request: Request,
@@ -359,6 +428,7 @@ def games_catalog(
     platform_id: str = "",
     genre: str = "",
     new_releases: bool = False,
+    page: int = 1,
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     term = q.strip()
@@ -375,13 +445,35 @@ def games_catalog(
         stmt = stmt.where(Game.platforms.any(GamePlatform.platform_id == platform_value))
     if new_releases:
         stmt = stmt.where(Game.is_new_release.is_(True))
-    games = list(db.scalars(stmt.order_by(Game.title).limit(LIST_LIMIT)).all())
+
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    total_pages = max(1, -(-total // CATALOG_PAGE_SIZE))  # divisao arredondada para cima
+    current_page = min(max(page, 1), total_pages)
+    games = list(
+        db.scalars(
+            stmt.order_by(Game.title)
+            .offset((current_page - 1) * CATALOG_PAGE_SIZE)
+            .limit(CATALOG_PAGE_SIZE)
+        ).all()
+    )
+
+    # Ids dos jogos que o jogador ja tem, para os cards mostrarem "na biblioteca".
+    library_game_ids: set[int] = set()
+    if player is not None:
+        library_game_ids = set(
+            db.scalars(select(UserGame.game_id).where(UserGame.user_id == player.id)).all()
+        )
 
     context = _context(
         request,
         active="/jogos",
         player=player,
         games=games,
+        total=total,
+        page=current_page,
+        total_pages=total_pages,
+        page_numbers=_page_numbers(current_page, total_pages),
+        library_game_ids=library_game_ids,
         q=term,
         selected_platform=platform_value,
         selected_genre=genre_term,
@@ -429,6 +521,41 @@ def game_detail(
             best_offer_id=best_offer_id,
         ),
     )
+
+
+@router.post("/jogos/{slug}/comprado")
+def game_toggle_purchased(
+    slug: str,
+    player: CurrentPlayer,
+    purchased: str | None = Form(None),
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    """Marca/desmarca "Comprado" no detalhe do jogo (paridade com o app).
+
+    Marcar um jogo que ainda nao esta na biblioteca cria a entrada na hora,
+    exatamente como o check do app mobile faz.
+    """
+    game = db.scalar(select(Game).where(Game.slug == slug))
+    if game is None:
+        return RedirectResponse(url="/jogos", status_code=303)
+
+    marked = purchased is not None
+    entry = _get_entry(db, player.id, game.id)
+    if entry is None:
+        if marked:
+            db.add(
+                UserGame(
+                    user_id=player.id,
+                    game_id=game.id,
+                    status=GameStatus.WANT_TO_PLAY,
+                    purchased=True,
+                )
+            )
+            db.commit()
+    else:
+        entry.purchased = marked
+        db.commit()
+    return RedirectResponse(url=f"/jogos/{slug}", status_code=303)
 
 
 # ---------------------------------------------------------------------------
@@ -482,6 +609,90 @@ def login_form(request: Request, player: OptionalPlayer, next: str = "") -> HTML
         "web/login.html",
         _context(request, active="/entrar", next=_safe_next(next, "/") if next else ""),
     )
+
+
+@router.get("/esqueci-senha", response_class=HTMLResponse)
+def forgot_password_form(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request,
+        "web/forgot_password.html",
+        _context(request, active="/entrar", sent=False, reset_path=None),
+    )
+
+
+@router.post("/esqueci-senha", response_class=HTMLResponse)
+def forgot_password_submit(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    email: str = Form(...),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    reset_path: str | None = None
+    try:
+        payload = PasswordResetRequest(email=email)
+    except ValidationError:
+        # A resposta continua generica para nao revelar contas cadastradas.
+        pass
+    else:
+        delivery = prepare_password_reset(db, str(payload.email))
+        if delivery is not None:
+            background_tasks.add_task(send_password_reset_email, *delivery)
+            # Atalho de desenvolvimento: o link tambem aparece na tela,
+            # dispensando SMTP. Desligado em producao.
+            if settings.password_reset_show_link:
+                reset_path = build_password_reset_path(delivery[1])
+
+    response = templates.TemplateResponse(
+        request,
+        "web/forgot_password.html",
+        _context(request, active="/entrar", sent=True, reset_path=reset_path),
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@router.get("/redefinir-senha", response_class=HTMLResponse)
+def reset_password_form(
+    request: Request,
+    token: str = "",
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    valid = is_password_reset_token_valid(db, token)
+    response = templates.TemplateResponse(
+        request,
+        "web/reset_password.html",
+        _context(request, active="/entrar", token=token, valid=valid, error=None),
+    )
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@router.post("/redefinir-senha", response_class=HTMLResponse)
+def reset_password_submit(
+    request: Request,
+    token: str = Form(...),
+    new_password: str = Form(..., min_length=8, max_length=128),
+    confirm_password: str = Form(..., min_length=8, max_length=128),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    if new_password != confirm_password:
+        error = "A confirmação não corresponde à nova senha."
+    elif not reset_password(db, token, new_password):
+        error = "Este link é inválido ou expirou. Solicite um novo."
+    else:
+        return RedirectResponse(url="/entrar?senha=alterada", status_code=303)
+
+    valid = is_password_reset_token_valid(db, token)
+    response = templates.TemplateResponse(
+        request,
+        "web/reset_password.html",
+        _context(request, active="/entrar", token=token, valid=valid, error=error),
+        status_code=400 if not valid else 200,
+    )
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
 
 
 @router.post("/entrar", response_class=HTMLResponse)
@@ -639,6 +850,125 @@ def profile_change_password(
     return RedirectResponse(url="/perfil?senha=ok", status_code=303)
 
 
+@router.post("/perfil/excluir-conta")
+def profile_delete_account(
+    player: CurrentPlayer,
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    """Exclui a conta e os dados pessoais do jogador autenticado."""
+    attachments = [
+        request.attachment_url
+        for request in player.support_requests
+        if request.attachment_url
+    ]
+    db.delete(player)
+    db.commit()
+    for attachment_url in attachments:
+        remove_support_attachment(attachment_url)
+
+    response = RedirectResponse(url="/entrar?conta=excluida", status_code=303)
+    response.delete_cookie(settings.player_session_cookie_name)
+    return response
+
+
+# ---------------------------------------------------------------------------
+# Suporte (W6): relatar bug ou solicitar inclusao de jogo
+# ---------------------------------------------------------------------------
+
+
+def _my_support_requests(db: Session, player: User) -> list[SupportRequest]:
+    return list(
+        db.scalars(
+            select(SupportRequest)
+            .where(SupportRequest.user_id == player.id)
+            .order_by(SupportRequest.created_at.desc(), SupportRequest.id.desc())
+        ).all()
+    )
+
+
+def _render_support(
+    request: Request,
+    player: User,
+    db: Session,
+    *,
+    error: str | None = None,
+    form: dict[str, str] | None = None,
+    status_code: int = 200,
+) -> HTMLResponse:
+    fields = dict(form or {})
+    # Permite chegar do Perfil com o tipo ja escolhido (ex.: /suporte?tipo=bug).
+    if "type" not in fields and request.query_params.get("tipo") in {t.value for t in SupportRequestType}:
+        fields["type"] = request.query_params["tipo"]
+    return templates.TemplateResponse(
+        request,
+        "web/support.html",
+        _context(
+            request,
+            active=SUPPORT_URL,
+            player=player,
+            requests=_my_support_requests(db, player),
+            support_types=list(SupportRequestType),
+            error=error,
+            form=fields,
+        ),
+        status_code=status_code,
+    )
+
+
+@router.get("/suporte", response_class=HTMLResponse)
+def support_page(
+    request: Request, player: CurrentPlayer, db: Session = Depends(get_db)
+) -> HTMLResponse:
+    return _render_support(request, player, db)
+
+
+@router.post("/suporte", response_class=HTMLResponse)
+def support_submit(
+    request: Request,
+    player: CurrentPlayer,
+    type: str = Form(...),
+    subject: str = Form(...),
+    message: str = Form(...),
+    attachment: UploadFile | None = File(None),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Abre um chamado de suporte: relatar bug, pedir jogo ou tirar duvidas."""
+    form = {"type": type, "subject": subject, "message": message}
+
+    def error(text: str) -> HTMLResponse:
+        return _render_support(request, player, db, error=text, form=form, status_code=400)
+
+    try:
+        request_type = SupportRequestType(type)
+    except ValueError:
+        return error("Escolha o tipo de solicitação.")
+
+    subject_clean = subject.strip()
+    message_clean = message.strip()
+    if len(subject_clean) < 3:
+        return error("Descreva o assunto com pelo menos 3 caracteres.")
+    if len(message_clean) < 10:
+        return error("Detalhe sua solicitação com pelo menos 10 caracteres.")
+
+    try:
+        attachment_url = save_support_attachment(attachment)
+    except ValueError as problem:
+        return error(str(problem))
+
+    db.add(
+        SupportRequest(
+            user_id=player.id,
+            type=request_type,
+            subject=subject_clean[:160],
+            message=message_clean,
+            attachment_url=attachment_url,
+            status=SupportRequestStatus.OPEN,
+        )
+    )
+    db.commit()
+    return RedirectResponse(url="/suporte?enviado=ok", status_code=303)
+
+
 # ---------------------------------------------------------------------------
 # Minha Biblioteca (W5): paridade com o app mobile
 # ---------------------------------------------------------------------------
@@ -782,9 +1112,11 @@ def _library_presets(
     definitions: list[tuple[str, dict[str, str]]] = [
         ("Todos", {}),
         ("Lista de desejo", {"status": GameStatus.WANT_TO_PLAY.value}),
+        ("Na fila", {"status": GameStatus.BACKLOG.value}),
         ("Jogando", {"status": GameStatus.PLAYING.value}),
         ("Pausados", {"status": GameStatus.PAUSED.value}),
         ("Concluídos", {"status": GameStatus.COMPLETED.value}),
+        ("Abandonado", {"status": GameStatus.DROPPED.value}),
         ("Prioridade alta", {"priority": Priority.HIGH.value}),
     ]
 
@@ -811,6 +1143,7 @@ def _library_presets(
 def library_add(
     player: CurrentPlayer,
     game_id: int = Form(...),
+    next: str = Form(""),
     db: Session = Depends(get_db),
 ) -> RedirectResponse:
     game = db.get(Game, game_id)
@@ -823,7 +1156,7 @@ def library_add(
         db.add(entry)
         db.commit()
         db.refresh(entry)
-    return RedirectResponse(url=LIBRARY_URL, status_code=303)
+    return RedirectResponse(url=_safe_next(next), status_code=303)
 
 
 @router.get("/minha-biblioteca/{game_id}", response_class=HTMLResponse)
@@ -836,6 +1169,12 @@ def library_entry_page(
     entry = _get_entry(db, player.id, game_id)
     if entry is None:
         return _not_found(request, player)
+    # Ofertas de compra do jogo, para a secao "Onde comprar" (igual ao app).
+    offers = sorted(
+        entry.game.active_offers,
+        key=lambda offer: (offer.price_cents is None, offer.price_cents or 0, offer.store.lower()),
+    )
+    best_offer_id = next((offer.id for offer in offers if offer.price_cents is not None), None)
     return templates.TemplateResponse(
         request,
         "web/library_entry.html",
@@ -844,6 +1183,8 @@ def library_entry_page(
             active="/minha-biblioteca",
             player=player,
             entry=entry,
+            offers=offers,
+            best_offer_id=best_offer_id,
             statuses=list(GameStatus),
             priorities=list(Priority),
             platforms=list(db.scalars(select(Platform).order_by(Platform.name)).all()),
@@ -861,6 +1202,7 @@ def library_entry_update(
     progress: str = Form("0"),
     private_note: str = Form(""),
     platinum: str | None = Form(None),
+    purchased: str | None = Form(None),
     db: Session = Depends(get_db),
 ) -> RedirectResponse:
     entry = _get_entry(db, player.id, game_id)
@@ -875,6 +1217,7 @@ def library_entry_update(
     entry.priority = _parse_enum(Priority, priority)
     entry.progress = max(0, min(100, int(progress) if progress.strip().lstrip("-").isdigit() else 0))
     entry.platinum_achieved = platinum is not None
+    entry.purchased = purchased is not None
     note = private_note.strip()
     entry.private_note = note[:1000] or None
 
@@ -886,10 +1229,133 @@ def library_entry_update(
 def library_remove(
     game_id: int,
     player: CurrentPlayer,
+    next: str = Form(""),
     db: Session = Depends(get_db),
 ) -> RedirectResponse:
     entry = _get_entry(db, player.id, game_id)
     if entry is not None:
         db.delete(entry)
         db.commit()
-    return RedirectResponse(url=LIBRARY_URL, status_code=303)
+    return RedirectResponse(url=_safe_next(next), status_code=303)
+
+
+# ---------------------------------------------------------------------------
+# Desafios (metas de jogos zerados em um periodo) e check-in diario
+# ---------------------------------------------------------------------------
+
+
+def _get_challenge(db: Session, user_id: int, challenge_id: int) -> Challenge | None:
+    return db.scalar(
+        select(Challenge).where(Challenge.id == challenge_id, Challenge.user_id == user_id)
+    )
+
+
+@router.get("/desafios", response_class=HTMLResponse)
+def player_challenges(
+    request: Request,
+    player: CurrentPlayer,
+    erro: str = "",
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Pagina de desafios: progresso derivado da biblioteca + check-in do dia."""
+    challenges = list(
+        db.scalars(
+            select(Challenge)
+            .where(Challenge.user_id == player.id)
+            .order_by(Challenge.created_at.desc(), Challenge.id.desc())
+        ).all()
+    )
+    reference = today()
+    counts = sync_challenges(db, challenges, reference=reference)
+    cards = [
+        ChallengeRead.build(challenge, completed_count=counts[challenge.id], reference=reference)
+        for challenge in challenges
+    ]
+    active_count = sum(1 for card in cards if card.status is ChallengeStatus.ACTIVE)
+    today_count = sum(1 for card in cards if card.status is ChallengeStatus.COMPLETED)
+
+    return templates.TemplateResponse(
+        request,
+        "web/challenges.html",
+        _context(
+            request,
+            active=CHALLENGE_URL,
+            player=player,
+            challenges=cards,
+            active_count=active_count,
+            completed_count=today_count,
+            checkin=checkin_stats(db, player.id),
+            units=list(ChallengeUnit),
+            error=erro,
+        ),
+    )
+
+
+@router.post("/desafios")
+def challenge_create(
+    player: CurrentPlayer,
+    target_count: str = Form(""),
+    duration_value: str = Form(""),
+    duration_unit: str = Form(ChallengeUnit.MONTHS.value),
+    title: str = Form(""),
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    """Cria um desafio. O periodo comeca hoje e usa a unidade escolhida."""
+
+    def _as_int(value: str) -> int:
+        value = value.strip()
+        return int(value) if value.isdigit() else 0
+
+    try:
+        payload = ChallengeCreate(
+            target_count=_as_int(target_count),
+            duration_value=_as_int(duration_value),
+            duration_unit=duration_unit,
+            title=title.strip() or None,
+        )
+    except ValidationError:
+        return RedirectResponse(url=f"{CHALLENGE_URL}?erro=dados", status_code=303)
+
+    start = today()
+    db.add(
+        Challenge(
+            user_id=player.id,
+            title=payload.title
+            or default_title(payload.target_count, payload.duration_value, payload.duration_unit),
+            target_count=payload.target_count,
+            start_date=start,
+            end_date=compute_end_date(start, payload.duration_value, payload.duration_unit),
+            status=ChallengeStatus.ACTIVE,
+        )
+    )
+    db.commit()
+    return RedirectResponse(url=CHALLENGE_URL, status_code=303)
+
+
+@router.post("/desafios/{challenge_id}/cancelar")
+def challenge_cancel(
+    challenge_id: int, player: CurrentPlayer, db: Session = Depends(get_db)
+) -> RedirectResponse:
+    challenge = _get_challenge(db, player.id, challenge_id)
+    if challenge is not None:
+        challenge.status = ChallengeStatus.CANCELLED
+        db.commit()
+    return RedirectResponse(url=CHALLENGE_URL, status_code=303)
+
+
+@router.post("/desafios/{challenge_id}/remover")
+def challenge_remove(
+    challenge_id: int, player: CurrentPlayer, db: Session = Depends(get_db)
+) -> RedirectResponse:
+    challenge = _get_challenge(db, player.id, challenge_id)
+    if challenge is not None:
+        db.delete(challenge)
+        db.commit()
+    return RedirectResponse(url=CHALLENGE_URL, status_code=303)
+
+
+@router.post("/desafios/check-in")
+def challenge_checkin(player: CurrentPlayer, db: Session = Depends(get_db)) -> RedirectResponse:
+    """Marca "joguei hoje" (idempotente no mesmo dia)."""
+    register_checkin(db, player.id)
+    return RedirectResponse(url=CHALLENGE_URL, status_code=303)

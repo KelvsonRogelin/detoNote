@@ -251,3 +251,129 @@ code {
   background-color: rgb(var(--c-brand) / 0.16);
   color: rgb(var(--c-fg));
 }
+
+/* Conteudo editorial formatado (Markdown dos guias/detonados) ------------- */
+.guide-content > :first-child {
+  margin-top: 0;
+}
+
+.guide-content > :last-child {
+  margin-bottom: 0;
+}
+
+.guide-content p {
+  margin: 0.6em 0;
+}
+
+.guide-content h2,
+.guide-content h3,
+.guide-content h4 {
+  margin: 1.1em 0 0.5em;
+  font-weight: 600;
+  line-height: 1.3;
+  color: rgb(var(--c-fg));
+}
+
+.guide-content h2 {
+  font-size: 1.05rem;
+}
+
+.guide-content h3 {
+  font-size: 0.95rem;
+}
+
+.guide-content h4 {
+  font-size: 0.875rem;
+}
+
+.guide-content strong {
+  font-weight: 600;
+  color: rgb(var(--c-fg));
+}
+
+.guide-content em {
+  font-style: italic;
+}
+
+.guide-content a {
+  color: rgb(var(--c-brand-text));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.guide-content a:hover {
+  text-decoration: none;
+}
+
+.guide-content ul,
+.guide-content ol {
+  margin: 0.6em 0;
+  padding-left: 1.35em;
+}
+
+.guide-content ul {
+  list-style: disc;
+}
+
+.guide-content ol {
+  list-style: decimal;
+}
+
+.guide-content li {
+  margin: 0.25em 0;
+}
+
+.guide-content li > ul,
+.guide-content li > ol {
+  margin: 0.25em 0;
+}
+
+.guide-content code {
+  padding: 0.1em 0.35em;
+  background: rgb(var(--c-line) / 0.08);
+}
+
+.guide-content pre {
+  margin: 0.8em 0;
+  padding: 0.85em 1em;
+  overflow-x: auto;
+  background: rgb(var(--c-elevated));
+  border: 1px solid rgb(var(--c-line) / 0.14);
+}
+
+.guide-content pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.guide-content blockquote {
+  margin: 0.8em 0;
+  padding-left: 0.9em;
+  border-left: 3px solid rgb(var(--c-brand));
+  color: rgb(var(--c-muted));
+}
+
+.guide-content hr {
+  margin: 1.2em 0;
+  border: 0;
+  border-top: 1px solid rgb(var(--c-line) / 0.14);
+}
+
+.guide-content table {
+  width: 100%;
+  margin: 0.8em 0;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.guide-content th,
+.guide-content td {
+  padding: 0.45em 0.6em;
+  border: 1px solid rgb(var(--c-line) / 0.14);
+  text-align: left;
+}
+
+.guide-content th {
+  background: rgb(var(--c-line) / 0.06);
+  color: rgb(var(--c-fg));
+}

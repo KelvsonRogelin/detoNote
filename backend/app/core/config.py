@@ -45,10 +45,34 @@ class Settings(BaseSettings):
     # Link do botao "Baixar o app" na pagina /baixar.
     # Em producao aponte para a Google Play. Em testes aponta para o APK servido
     # pelo proprio backend (coloque o arquivo em app/static/downloads/).
-    app_download_url: str = "/static/downloads/gamehub.apk"
+    app_download_url: str = "/static/downloads/detonote.apk"
+
+    # Redefinicao de senha: link enviado por e-mail com token de uso unico.
+    public_web_url: str = "http://localhost:8000"
+    password_reset_token_expire_minutes: int = 30
+    password_reset_resend_seconds: int = 60
+    # Atalho de desenvolvimento: quando ligado, o link de redefinicao tambem e
+    # devolvido pela API e exibido na tela (portal/app), dispensando SMTP.
+    # Deve permanecer desligado em producao - expoe que o e-mail esta cadastrado.
+    password_reset_show_link: bool = False
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from_email: str | None = None
+    smtp_starttls: bool = True
+    smtp_use_ssl: bool = False
 
     # Origens liberadas para o app/backoffice (JSON ou "*")
     cors_origins: list[str] = ["*"]
+
+    # Doacoes (LivePix): portal e app exibem o mesmo link.
+    # O QR Code e gerado a partir de `donation_url` - nao ha imagem fixa.
+    donation_url: str = "https://livepix.gg/detonote"
+    # Widget de embed do LivePix, usado na pagina /doacoes do portal.
+    donation_widget_url: str = (
+        "https://widget.livepix.gg/embed/7de4a3ff-4691-4ed9-b111-d00081fb6313"
+    )
 
     @property
     def is_sqlite(self) -> bool:

@@ -49,6 +49,12 @@ def _get_game(db: Session, slug: str) -> Game | None:
     return db.scalar(select(Game).where(Game.slug == slug))
 
 
+def _add_games(db: Session, count: int, prefix: str = "Jogo") -> None:
+    for index in range(1, count + 1):
+        db.add(Game(title=f"{prefix} {index:03d}", slug=f"{prefix.lower()}-{index:03d}"))
+    db.commit()
+
+
 # ---------------------------------------------------------------------------
 # Protecao por sessao
 # ---------------------------------------------------------------------------
@@ -255,6 +261,51 @@ def test_games_search_filters_by_title(client: TestClient, db_session: Session) 
     assert response.status_code == 200
     assert "Zelda" in response.text
     assert "Mario" not in response.text
+
+
+def test_games_page_paginates_results(client: TestClient, db_session: Session) -> None:
+    _login_admin(client, db_session)
+    total = admin_routes.GAMES_PAGE_SIZE + 5
+    _add_games(db_session, total)
+
+    first = client.get("/admin/jogos")
+
+    assert first.status_code == 200
+    assert f"{total} jogos" in first.text
+    assert "página 1 de 2" in first.text
+    assert "Jogo 001" in first.text
+    assert f"Jogo {admin_routes.GAMES_PAGE_SIZE:03d}" in first.text
+    assert f"Jogo {admin_routes.GAMES_PAGE_SIZE + 1:03d}" not in first.text
+
+    second = client.get("/admin/jogos", params={"page": 2})
+
+    assert f"Jogo {admin_routes.GAMES_PAGE_SIZE + 1:03d}" in second.text
+    assert "página 2 de 2" in second.text
+    assert "Jogo 001" not in second.text
+
+
+def test_games_page_clamps_page_out_of_range(client: TestClient, db_session: Session) -> None:
+    _login_admin(client, db_session)
+    _add_games(db_session, admin_routes.GAMES_PAGE_SIZE + 5)
+
+    too_high = client.get("/admin/jogos", params={"page": 99})
+    assert "página 2 de 2" in too_high.text
+
+    too_low = client.get("/admin/jogos", params={"page": 0})
+    assert "página 1 de 2" in too_low.text
+
+
+def test_games_page_pagination_keeps_search_filter(client: TestClient, db_session: Session) -> None:
+    _login_admin(client, db_session)
+    _add_games(db_session, admin_routes.GAMES_PAGE_SIZE + 5, prefix="Zelda")
+    _add_games(db_session, 3, prefix="Mario")
+
+    response = client.get("/admin/jogos", params={"q": "zel"})
+
+    assert "Zelda 001" in response.text
+    assert "Mario 001" not in response.text
+    assert "página 1 de 2" in response.text
+    assert "q=zel" in response.text
 
 
 # ---------------------------------------------------------------------------

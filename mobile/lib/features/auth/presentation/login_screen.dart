@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/gh_shape.dart';
@@ -175,6 +176,21 @@ class _LoginScreenState extends State<LoginScreen> {
                       busy: auth.busy,
                       onPressed: auth.busy ? null : _submit,
                     ),
+                    if (!_registerMode) ...<Widget>[
+                      const SizedBox(height: 4),
+                      TextButton(
+                        onPressed: auth.busy
+                            ? null
+                            : () => showDialog<void>(
+                                context: context,
+                                builder: (_) => _ForgotPasswordDialog(
+                                  auth: auth,
+                                  initialEmail: _email.text.trim(),
+                                ),
+                              ),
+                        child: const Text('Esqueci minha senha'),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     TextButton(
                       onPressed: auth.busy ? null : _toggleMode,
@@ -192,6 +208,178 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ForgotPasswordDialog extends StatefulWidget {
+  const _ForgotPasswordDialog({
+    required this.auth,
+    required this.initialEmail,
+  });
+
+  final AuthController auth;
+  final String initialEmail;
+
+  @override
+  State<_ForgotPasswordDialog> createState() => _ForgotPasswordDialogState();
+}
+
+class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
+  late final TextEditingController _email = TextEditingController(
+    text: widget.initialEmail,
+  );
+  bool _busy = false;
+  bool _sent = false;
+  String? _error;
+  String? _resetUrl;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final String email = _email.text.trim();
+    if (!email.contains('@') || email.length < 5) {
+      setState(() => _error = 'Informe um e-mail válido.');
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final PasswordResetResult result = await widget.auth.requestPasswordReset(
+      email: email,
+    );
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _sent = result.errorMessage == null;
+      _error = result.errorMessage;
+      _resetUrl = result.resetUrl;
+    });
+  }
+
+  /// Abre o link de redefinicao no navegador (ambiente de desenvolvimento).
+  Future<void> _openResetLink() async {
+    final String? url = _resetUrl;
+    if (url == null) return;
+    final Uri uri = Uri.parse(url);
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      if (!mounted) return;
+      setState(() => _error = 'Não foi possível abrir o link de redefinição.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AppColors.surface,
+      shape: GhShapes.card(border: AppColors.border),
+      title: Text(
+        'Esqueci minha senha',
+        style: TextStyle(
+          color: AppColors.textPrimary,
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      content: _sent
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  'Se o e-mail estiver cadastrado, enviaremos um link de '
+                  'redefinição. Confira também a caixa de spam.',
+                  style: TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 14,
+                    height: 1.4,
+                  ),
+                ),
+                if (_resetUrl != null) ...<Widget>[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Ambiente de desenvolvimento — abra o link para definir '
+                    'a nova senha agora:',
+                    style: TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 13,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  TextButton(
+                    onPressed: _openResetLink,
+                    child: Text(
+                      'Definir nova senha agora',
+                      style: TextStyle(color: AppColors.brandSoft),
+                    ),
+                  ),
+                ],
+              ],
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  'Informe o e-mail da sua conta para receber um link '
+                  'temporário de redefinição.',
+                  style: TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 14,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                GhTextField(
+                  label: 'E-mail',
+                  controller: _email,
+                  enabled: !_busy,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.done,
+                  autofillHints: const <String>[AutofillHints.email],
+                  errorText: _error,
+                  onSubmitted: (_) => _send(),
+                ),
+              ],
+            ),
+      actions: <Widget>[
+        if (!_sent)
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.of(context).pop(),
+            child: Text(
+              'Cancelar',
+              style: TextStyle(color: AppColors.textMuted),
+            ),
+          ),
+        FilledButton(
+          onPressed: _busy
+              ? null
+              : _sent
+              ? () => Navigator.of(context).pop()
+              : _send,
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.brand,
+            foregroundColor: AppColors.onBrand,
+            shape: GhShapes.small(),
+          ),
+          child: _busy
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.onBrand,
+                  ),
+                )
+              : Text(_sent ? 'Fechar' : 'Enviar link'),
+        ),
+      ],
     );
   }
 }

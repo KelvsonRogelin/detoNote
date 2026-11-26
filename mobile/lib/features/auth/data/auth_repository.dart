@@ -63,6 +63,26 @@ class AuthRepository {
     );
   }
 
+  /// Solicita a redefinicao de senha.
+  ///
+  /// Devolve a URL completa do link quando a API informar `reset_path` (usado
+  /// em desenvolvimento para exibir o link na tela) ou `null` quando o link
+  /// seria entregue apenas por e-mail.
+  Future<String?> requestPasswordReset({required String email}) async {
+    final Map<String, dynamic> json = await _api.post(
+      '/auth/password/forgot',
+      body: <String, dynamic>{'email': email.trim()},
+    );
+    final Object? path = json['reset_path'];
+    if (path is! String || path.isEmpty) return null;
+    return Uri.parse(_api.baseUrl).resolve(path).toString();
+  }
+
+  /// Exclui permanentemente a conta autenticada.
+  Future<void> deleteAccount() async {
+    await _api.delete('/auth/me');
+  }
+
   AuthSession _toSession(Map<String, dynamic> json) {
     return AuthSession(
       accessToken: json['access_token'] as String,

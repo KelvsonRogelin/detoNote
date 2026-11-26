@@ -5,14 +5,21 @@ W2: catalogo de jogos (lista, busca/filtros e detalhe).
 W3: detonados publicos (lista e leitura por secoes).
 W4: conta do jogador (cadastro, login, perfil).
 W5: Minha Biblioteca (paridade com o app mobile).
+W6: Desafios e check-in diario (paridade com o app mobile).
+W7: Doacoes (LivePix) - QR Code, link e widget.
 """
+
+from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.security import hash_password
 from app.models import (
+    Challenge,
+    ChallengeStatus,
     Game,
     GameOffer,
     GamePlatform,
@@ -27,6 +34,7 @@ from app.models import (
     User,
     UserGame,
 )
+from app.web.routes import CATALOG_PAGE_SIZE
 
 
 def _add_game(
@@ -160,7 +168,7 @@ def test_download_page_renders_with_qr(client: TestClient) -> None:
     assert response.status_code == 200
     assert "Baixar o app" in response.text
     assert "<svg" in response.text
-    assert "/static/downloads/gamehub.apk" in response.text
+    assert "/static/downloads/detonote.apk" in response.text
 
 
 def test_download_page_shows_absolute_url(client: TestClient) -> None:
@@ -168,14 +176,14 @@ def test_download_page_shows_absolute_url(client: TestClient) -> None:
 
     assert response.status_code == 200
     # O QR Code precisa apontar para uma URL absoluta (ex.: http://testserver/...).
-    assert "http://testserver/static/downloads/gamehub.apk" in response.text
+    assert "http://testserver/static/downloads/detonote.apk" in response.text
 
 
 def test_static_apk_route_is_mounted(client: TestClient) -> None:
     # Confirma que o mount /static esta ativo. O APK e gitignored, entao em alguns
     # ambientes ele pode nao existir: aceitamos 200 (arquivo presente) ou 404,
     # mas nunca 500.
-    response = client.get("/static/downloads/gamehub.apk")
+    response = client.get("/static/downloads/detonote.apk")
 
     assert response.status_code in (200, 404)
 
@@ -287,6 +295,48 @@ def test_games_page_htmx_returns_partial(client: TestClient, db_session: Session
     assert "<html" not in response.text
     assert 'id="game-grid"' in response.text
     assert "Hollow Knight" in response.text
+
+
+def test_games_page_paginates_results(client: TestClient, db_session: Session) -> None:
+    for index in range(CATALOG_PAGE_SIZE + 1):
+        _add_game(db_session, title=f"Jogo {index:02d}", slug=f"jogo-{index:02d}")
+
+    first = client.get("/jogos")
+
+    assert first.status_code == 200
+    assert f"{CATALOG_PAGE_SIZE + 1} jogos" in first.text
+    assert "Jogo 00" in first.text
+    assert "Jogo 24" not in first.text  # A ultima entrada fica na pagina 2.
+    assert "page=2" in first.text
+
+    second = client.get("/jogos", params={"page": 2})
+
+    assert second.status_code == 200
+    assert "Jogo 24" in second.text
+    assert "Jogo 00" not in second.text
+
+
+def test_games_page_clamps_page_out_of_range(client: TestClient, db_session: Session) -> None:
+    _add_game(db_session, title="Hollow Knight", slug="hollow-knight")
+
+    response = client.get("/jogos", params={"page": 99})
+
+    assert response.status_code == 200
+    assert "Hollow Knight" in response.text
+
+
+def test_games_page_pagination_keeps_filters_in_links(
+    client: TestClient, db_session: Session
+) -> None:
+    for index in range(CATALOG_PAGE_SIZE + 1):
+        _add_game(db_session, title=f"Jogo {index:02d}", slug=f"jogo-{index:02d}")
+
+    response = client.get("/jogos", params={"q": "Jogo"})
+
+    assert response.status_code == 200
+    # O link da proxima pagina preserva o filtro de busca.
+    assert "q=Jogo" in response.text
+    assert "page=2" in response.text
 
 
 def test_game_detail_lists_only_published_guides(client: TestClient, db_session: Session) -> None:
@@ -448,6 +498,22 @@ def test_guide_detail_renders_sections_in_order(client: TestClient, db_session: 
     assert response.text.index("Primeiro passo") < response.text.index("Segundo passo")
 
 
+def test_guide_detail_renders_formatted_content(client: TestClient, db_session: Session) -> None:
+    game = _add_game(db_session)
+    _add_guide(
+        db_session,
+        game,
+        slug="guia-formatado",
+        sections=(("Passo", "Use **força** e <script>alert(1)</script>"),),
+    )
+
+    response = client.get("/guias/guia-formatado")
+
+    assert response.status_code == 200
+    assert "<strong>força</strong>" in response.text
+    assert "<script>alert(1)</script>" not in response.text
+
+
 def test_guide_detail_shows_spoiler_notice(client: TestClient, db_session: Session) -> None:
     game = _add_game(db_session)
     _add_guide(
@@ -505,6 +571,74 @@ def test_login_form_renders(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert "Entrar na sua conta" in response.text
+    assert 'href="/esqueci-senha"' in response.text
+
+
+def test_forgot_password_web_flow_resets_password_and_consumes_link(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(settings, "password_reset_show_link", True)
+    _add_user(db_session)
+    _login(client)
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        "app.web.routes.send_password_reset_email",
+        lambda email, token: sent.append((email, token)),
+    )
+
+    known = client.post(
+        "/esqueci-senha",
+        data={"email": "ana@example.com"},
+    )
+    unknown = client.post(
+        "/esqueci-senha",
+        data={"email": "nao-existe@example.com"},
+    )
+    assert known.status_code == unknown.status_code == 200
+    assert "Se o e-mail estiver cadastrado" in known.text
+    assert "Se o e-mail estiver cadastrado" in unknown.text
+    assert len(sent) == 1
+
+    token = sent[0][1]
+    # Em desenvolvimento o link aparece na pagina para a conta cadastrada...
+    assert f'href="/redefinir-senha?token={token}"' in known.text
+    # ...e nao aparece quando o e-mail nao existe.
+    assert "/redefinir-senha?token=" not in unknown.text
+    reset_page = client.get(f"/redefinir-senha?token={token}")
+    assert reset_page.status_code == 200
+    assert 'name="new_password"' in reset_page.text
+    assert reset_page.headers["cache-control"] == "no-store"
+    assert reset_page.headers["referrer-policy"] == "no-referrer"
+
+    mismatch = client.post(
+        "/redefinir-senha",
+        data={
+            "token": token,
+            "new_password": "senhaNova456",
+            "confirm_password": "senhaDiferente789",
+        },
+    )
+    assert mismatch.status_code == 200
+    assert "A confirmação não corresponde" in mismatch.text
+
+    reset = client.post(
+        "/redefinir-senha",
+        data={
+            "token": token,
+            "new_password": "senhaNova456",
+            "confirm_password": "senhaNova456",
+        },
+        follow_redirects=False,
+    )
+    assert reset.status_code == 303
+    assert reset.headers["location"] == "/entrar?senha=alterada"
+    client.post("/sair", follow_redirects=False)
+    assert "Senha redefinida com sucesso" in client.get(reset.headers["location"]).text
+    assert _login(client, password="senhaNova456").status_code == 303
+    client.post("/sair", follow_redirects=False)
+    assert _login(client, password=PASSWORD).status_code == 401
 
 
 def test_register_form_renders(client: TestClient) -> None:
@@ -634,6 +768,17 @@ def test_profile_requires_login(client: TestClient) -> None:
     assert response.headers["location"].startswith("/entrar?next=")
 
 
+def test_support_nav_link_visible_only_when_logged_in(client: TestClient, db_session: Session) -> None:
+    # Visitante nao ve o atalho de Suporte no menu.
+    assert 'href="/suporte"' not in client.get("/jogos").text
+
+    _add_user(db_session)
+    _login(client)
+
+    # Jogador logado ve Suporte ao lado de Minha Biblioteca.
+    assert 'href="/suporte"' in client.get("/jogos").text
+
+
 def test_profile_shows_player_data(client: TestClient, db_session: Session) -> None:
     _add_user(db_session)
     _login(client)
@@ -644,6 +789,30 @@ def test_profile_shows_player_data(client: TestClient, db_session: Session) -> N
     assert "Ana Jogadora" in response.text
     assert "ana@example.com" in response.text
     assert "Sair da conta" in response.text
+
+
+def test_profile_delete_account_confirms_and_ends_web_session(
+    client: TestClient, db_session: Session
+) -> None:
+    player = _add_user(db_session)
+    _login(client)
+
+    profile = client.get("/perfil")
+    assert profile.status_code == 200
+    assert "Excluir minha conta" in profile.text
+    assert "Excluir conta permanentemente?" in profile.text
+    assert "Cancelar" in profile.text
+    assert "Confirmar exclusão" in profile.text
+
+    response = client.post("/perfil/excluir-conta", follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/entrar?conta=excluida"
+    assert db_session.scalar(select(User.id).where(User.id == player.id)) is None
+    assert client.get("/perfil", follow_redirects=False).status_code == 303
+    assert "Conta excluída permanentemente" in client.get(
+        "/entrar?conta=excluida"
+    ).text
 
 
 def test_profile_shows_change_password_form(client: TestClient, db_session: Session) -> None:
@@ -792,6 +961,38 @@ def test_library_filters_by_status(client: TestClient, db_session: Session) -> N
     assert "Celeste" not in response.text
 
 
+def test_library_status_shortcuts_include_backlog_and_dropped(
+    client: TestClient, db_session: Session
+) -> None:
+    user = _add_user(db_session)
+    backlog = _add_game(db_session, title="Hades", slug="hades")
+    dropped = _add_game(db_session, title="Celeste", slug="celeste")
+    db_session.add(
+        UserGame(user_id=user.id, game_id=backlog.id, status=GameStatus.BACKLOG)
+    )
+    db_session.add(
+        UserGame(user_id=user.id, game_id=dropped.id, status=GameStatus.DROPPED)
+    )
+    db_session.commit()
+    _login(client)
+
+    listing = client.get("/minha-biblioteca")
+
+    assert listing.status_code == 200
+    assert "Na fila" in listing.text
+    assert "Abandonado" in listing.text
+    assert 'href="/minha-biblioteca?status=backlog"' in listing.text
+    assert 'href="/minha-biblioteca?status=dropped"' in listing.text
+
+    backlog_response = client.get("/minha-biblioteca?status=backlog")
+    assert "Hades" in backlog_response.text
+    assert "Celeste" not in backlog_response.text
+
+    dropped_response = client.get("/minha-biblioteca?status=dropped")
+    assert "Celeste" in dropped_response.text
+    assert "Hades" not in dropped_response.text
+
+
 def test_library_orders_by_priority_high_to_low(client: TestClient, db_session: Session) -> None:
     user = _add_user(db_session)
     baixa = _add_game(db_session, title="Celeste", slug="celeste")
@@ -937,3 +1138,398 @@ def test_game_detail_shows_add_form_when_logged_in(
 
     assert response.status_code == 200
     assert "Editar na biblioteca" in response.text
+
+
+# ---------------------------------------------------------------------------
+# W5 - Paridade com o app: check "Comprado" e acoes nos cards do catalogo
+# ---------------------------------------------------------------------------
+
+
+def test_game_detail_shows_bought_checkbox_for_player(
+    client: TestClient, db_session: Session
+) -> None:
+    game = _add_game(db_session, title="Celeste", slug="celeste")
+    _add_offer(db_session, game, store="Loja Parceira", url="https://loja.example.com/celeste")
+    _add_user(db_session)
+    _login(client)
+
+    response = client.get("/jogos/celeste")
+
+    assert response.status_code == 200
+    assert 'action="/jogos/celeste/comprado"' in response.text
+    assert "Comprado" in response.text
+
+
+def test_game_detail_hides_bought_checkbox_when_anonymous(
+    client: TestClient, db_session: Session
+) -> None:
+    game = _add_game(db_session, title="Celeste", slug="celeste")
+    _add_offer(db_session, game, store="Loja Parceira", url="https://loja.example.com/celeste")
+
+    response = client.get("/jogos/celeste")
+
+    assert response.status_code == 200
+    assert "/comprado" not in response.text
+
+
+def test_marking_purchased_on_detail_adds_to_library(
+    client: TestClient, db_session: Session
+) -> None:
+    game = _add_game(db_session, title="Celeste", slug="celeste")
+    _add_offer(db_session, game, store="Loja", url="https://loja.example.com/celeste")
+    _add_user(db_session)
+    _login(client)
+
+    response = client.post(
+        "/jogos/celeste/comprado", data={"purchased": "on"}, follow_redirects=False
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/jogos/celeste"
+
+    entry = db_session.scalar(select(UserGame).where(UserGame.game_id == game.id))
+    assert entry is not None
+    assert entry.purchased is True
+    assert entry.status == GameStatus.WANT_TO_PLAY
+
+    page = client.get("/jogos/celeste")
+    assert "Você marcou este jogo como comprado" in page.text
+    # Com o jogo marcado, os links de compra saem da tela.
+    assert 'href="https://loja.example.com/celeste"' not in page.text
+
+
+def test_clearing_purchased_on_detail_keeps_entry(
+    client: TestClient, db_session: Session
+) -> None:
+    game = _add_game(db_session, title="Celeste", slug="celeste")
+    user = _add_user(db_session)
+    db_session.add(
+        UserGame(
+            user_id=user.id, game_id=game.id, status=GameStatus.PLAYING, purchased=True
+        )
+    )
+    db_session.commit()
+    _login(client)
+
+    response = client.post("/jogos/celeste/comprado", data={}, follow_redirects=False)
+
+    assert response.status_code == 303
+    entry = db_session.scalar(select(UserGame).where(UserGame.game_id == game.id))
+    db_session.refresh(entry)
+    assert entry.purchased is False
+    assert entry.status == GameStatus.PLAYING
+
+
+def test_unmarking_purchased_on_detail_never_creates_entry(
+    client: TestClient, db_session: Session
+) -> None:
+    _add_game(db_session, title="Celeste", slug="celeste")
+    _add_user(db_session)
+    _login(client)
+
+    client.post("/jogos/celeste/comprado", data={}, follow_redirects=False)
+
+    assert db_session.scalar(select(UserGame)) is None
+
+
+def test_library_entry_page_shows_buy_section(
+    client: TestClient, db_session: Session
+) -> None:
+    user = _add_user(db_session)
+    game = _add_game(db_session, title="Hollow Knight", slug="hollow-knight")
+    _add_offer(db_session, game, store="Loja Parceira", url="https://loja.example.com/hk")
+    db_session.add(UserGame(user_id=user.id, game_id=game.id, status=GameStatus.PLAYING))
+    db_session.commit()
+    _login(client)
+
+    response = client.get(f"/minha-biblioteca/{game.id}")
+
+    assert response.status_code == 200
+    assert "Onde comprar" in response.text
+    assert "Loja Parceira" in response.text
+    assert 'name="purchased"' in response.text
+
+
+def test_update_library_entry_persists_purchased(
+    client: TestClient, db_session: Session
+) -> None:
+    user = _add_user(db_session)
+    game = _add_game(db_session)
+    db_session.add(UserGame(user_id=user.id, game_id=game.id))
+    db_session.commit()
+    _login(client)
+
+    client.post(f"/minha-biblioteca/{game.id}", data={"status": "playing", "purchased": "on"})
+
+    entry = db_session.scalar(select(UserGame).where(UserGame.game_id == game.id))
+    db_session.refresh(entry)
+    assert entry.purchased is True
+
+    client.post(f"/minha-biblioteca/{game.id}", data={"status": "playing"})
+
+    db_session.refresh(entry)
+    assert entry.purchased is False
+
+
+def test_catalog_cards_show_add_action_when_logged_in(
+    client: TestClient, db_session: Session
+) -> None:
+    _add_game(db_session, title="Hollow Knight", slug="hollow-knight")
+    _add_user(db_session)
+    _login(client)
+
+    response = client.get("/jogos")
+
+    assert response.status_code == 200
+    assert 'action="/minha-biblioteca/adicionar"' in response.text
+    assert "Fora da biblioteca" in response.text
+
+
+def test_catalog_cards_mark_games_already_in_library(
+    client: TestClient, db_session: Session
+) -> None:
+    game = _add_game(db_session, title="Hollow Knight", slug="hollow-knight")
+    user = _add_user(db_session)
+    db_session.add(UserGame(user_id=user.id, game_id=game.id))
+    db_session.commit()
+    _login(client)
+
+    response = client.get("/jogos")
+
+    assert response.status_code == 200
+    assert "Na biblioteca" in response.text
+    assert f'action="/minha-biblioteca/{game.id}/remover"' in response.text
+
+
+def test_catalog_cards_hide_library_action_when_anonymous(
+    client: TestClient, db_session: Session
+) -> None:
+    _add_game(db_session, title="Hollow Knight", slug="hollow-knight")
+
+    response = client.get("/jogos")
+
+    assert response.status_code == 200
+    assert 'action="/minha-biblioteca/adicionar"' not in response.text
+    assert "Na biblioteca" not in response.text
+
+
+def test_catalog_search_keeps_add_action(
+    client: TestClient, db_session: Session
+) -> None:
+    _add_game(db_session, title="Hollow Knight", slug="hollow-knight")
+    _add_user(db_session)
+    _login(client)
+
+    # A grade parcial (HTMX) tambem traz as acoes da biblioteca.
+    response = client.get("/jogos", params={"q": "hollow"}, headers={"HX-Request": "true"})
+
+    assert response.status_code == 200
+    assert 'action="/minha-biblioteca/adicionar"' in response.text
+    assert 'name="next"' in response.text
+
+
+def test_add_from_catalog_returns_to_catalog(
+    client: TestClient, db_session: Session
+) -> None:
+    game = _add_game(db_session, title="Hollow Knight", slug="hollow-knight")
+    _add_user(db_session)
+    _login(client)
+
+    response = client.post(
+        "/minha-biblioteca/adicionar",
+        data={"game_id": game.id, "next": "/jogos?q=hollow"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/jogos?q=hollow"
+
+
+def test_remove_from_catalog_returns_to_catalog(
+    client: TestClient, db_session: Session
+) -> None:
+    user = _add_user(db_session)
+    game = _add_game(db_session)
+    db_session.add(UserGame(user_id=user.id, game_id=game.id))
+    db_session.commit()
+    _login(client)
+
+    response = client.post(
+        f"/minha-biblioteca/{game.id}/remover",
+        data={"next": "/jogos"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/jogos"
+    assert db_session.scalar(select(UserGame).where(UserGame.game_id == game.id)) is None
+
+
+def test_add_from_catalog_ignores_external_next(
+    client: TestClient, db_session: Session
+) -> None:
+    game = _add_game(db_session)
+    _add_user(db_session)
+    _login(client)
+
+    response = client.post(
+        "/minha-biblioteca/adicionar",
+        data={"game_id": game.id, "next": "https://evil.example"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    # Redirecionamento aberto bloqueado: cai na biblioteca.
+    assert response.headers["location"] == "/minha-biblioteca"
+
+
+# ---------------------------------------------------------------------------
+# W6 - Desafios e check-in diario
+# ---------------------------------------------------------------------------
+
+
+def test_challenges_requires_login(client: TestClient) -> None:
+    response = client.get("/desafios", follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("/entrar?next=")
+
+
+def test_challenges_link_visible_for_logged_player(
+    client: TestClient, db_session: Session
+) -> None:
+    _add_user(db_session)
+    _login(client)
+
+    response = client.get("/")
+
+    assert response.status_code == 200
+    # Um link na navegacao larga e outro no menu compacto do header.
+    assert response.text.count('href="/desafios"') == 2
+    assert "Desafios" in response.text
+    assert "Desenvolvido pela RPK Sistemas." in response.text
+
+
+def test_challenges_link_hidden_from_visitor(client: TestClient) -> None:
+    response = client.get("/jogos")
+
+    assert response.status_code == 200
+    assert 'href="/desafios"' not in response.text
+
+
+def test_challenges_empty_state(client: TestClient, db_session: Session) -> None:
+    _add_user(db_session)
+    _login(client)
+
+    response = client.get("/desafios")
+
+    assert response.status_code == 200
+    assert "Você ainda não tem desafios." in response.text
+    assert "Você jogou hoje?" in response.text
+
+
+def test_create_challenge_from_form(client: TestClient, db_session: Session) -> None:
+    _add_user(db_session)
+    _login(client)
+
+    response = client.post(
+        "/desafios",
+        data={"target_count": "4", "duration_value": "1", "duration_unit": "months"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/desafios"
+
+    challenge = db_session.scalar(select(Challenge))
+    assert challenge is not None
+    assert challenge.target_count == 4
+    assert challenge.status is ChallengeStatus.ACTIVE
+
+    listing = client.get("/desafios")
+    assert challenge.title in listing.text
+
+
+def test_create_challenge_rejects_invalid_form(client: TestClient, db_session: Session) -> None:
+    _add_user(db_session)
+    _login(client)
+
+    response = client.post(
+        "/desafios",
+        data={"target_count": "0", "duration_value": "1", "duration_unit": "months"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/desafios?erro=dados"
+    assert db_session.scalar(select(Challenge)) is None
+
+
+def test_cancel_and_remove_challenge(client: TestClient, db_session: Session) -> None:
+    user = _add_user(db_session)
+    challenge = Challenge(
+        user_id=user.id,
+        title="Zerar 2 jogos em 1 semana",
+        target_count=2,
+        start_date=date.today(),
+        end_date=date.today() + timedelta(days=6),
+    )
+    db_session.add(challenge)
+    db_session.commit()
+    db_session.refresh(challenge)
+    _login(client)
+
+    cancelled = client.post(f"/desafios/{challenge.id}/cancelar", follow_redirects=False)
+    assert cancelled.status_code == 303
+    db_session.refresh(challenge)
+    assert challenge.status is ChallengeStatus.CANCELLED
+
+    removed = client.post(f"/desafios/{challenge.id}/remover", follow_redirects=False)
+    assert removed.status_code == 303
+    assert db_session.scalar(select(Challenge)) is None
+
+
+def test_checkin_flow_on_page(client: TestClient, db_session: Session) -> None:
+    _add_user(db_session)
+    _login(client)
+
+    before = client.get("/desafios")
+    assert "Marcar que joguei hoje" in before.text
+    assert "Joguei hoje" not in before.text
+
+    response = client.post("/desafios/check-in", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/desafios"
+
+    after = client.get("/desafios")
+    assert "Joguei hoje" in after.text
+    assert "Marcar que joguei hoje" not in after.text
+
+
+# ---------------------------------------------------------------------------
+# W7 - Doacoes (LivePix)
+# ---------------------------------------------------------------------------
+
+
+def test_donations_page_renders_qr_and_link(client: TestClient) -> None:
+    response = client.get("/doacoes")
+
+    assert response.status_code == 200
+    assert "Apoie o DetoNOTE" in response.text
+    assert "<svg" in response.text
+    assert response.text.count(f'href="{settings.donation_url}"') == 1
+    assert settings.donation_url not in response.text.replace(
+        f'href="{settings.donation_url}"', ""
+    )
+    assert settings.donation_widget_url not in response.text
+    assert "<iframe" not in response.text
+
+
+def test_donations_page_visible_in_nav(client: TestClient) -> None:
+    response = client.get("/doacoes")
+
+    assert response.status_code == 200
+    # Um link na navegacao larga e outro no menu compacto; nenhum no rodape.
+    assert response.text.count('href="/doacoes"') == 2
+    assert "/doacoes" in response.text
+    assert "Doações" in response.text

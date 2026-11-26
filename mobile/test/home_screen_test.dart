@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:gamehub_mobile/core/models/app_user.dart';
 import 'package:gamehub_mobile/core/models/catalog.dart';
+import 'package:gamehub_mobile/core/models/challenge.dart';
 import 'package:gamehub_mobile/core/models/library.dart';
 import 'package:gamehub_mobile/core/network/api_client.dart';
 import 'package:gamehub_mobile/core/storage/token_storage.dart';
@@ -10,6 +11,8 @@ import 'package:gamehub_mobile/core/theme/app_theme.dart';
 import 'package:gamehub_mobile/features/auth/data/auth_repository.dart';
 import 'package:gamehub_mobile/features/auth/state/auth_controller.dart';
 import 'package:gamehub_mobile/features/auth/state/auth_scope.dart';
+import 'package:gamehub_mobile/features/challenge/data/challenge_repository.dart';
+import 'package:gamehub_mobile/features/challenge/state/challenge_controller.dart';
 import 'package:gamehub_mobile/features/home/presentation/home_screen.dart';
 import 'package:gamehub_mobile/features/library/data/library_repository.dart';
 import 'package:gamehub_mobile/features/library/state/library_controller.dart';
@@ -25,6 +28,7 @@ void main() {
       _entry(id: 2, title: 'Celeste', status: GameStatus.wantToPlay),
       _entry(id: 3, title: 'Hollow Knight', status: GameStatus.completed, progress: 100),
     ]);
+    final _FakeChallengeController challenge = _FakeChallengeController();
 
     await tester.pumpWidget(
       MaterialApp(
@@ -33,7 +37,12 @@ void main() {
           controller: auth,
           child: LibraryScope(
             controller: library,
-            child: HomeScreen(onOpenCatalog: () {}, onOpenLibrary: () {}),
+            child: HomeScreen(
+              onOpenCatalog: () {},
+              onOpenLibrary: () {},
+              challenge: challenge,
+              onOpenChallenges: () {},
+            ),
           ),
         ),
       ),
@@ -43,6 +52,7 @@ void main() {
     expect(find.text('Olá, Ana'), findsOneWidget);
     expect(find.text('NA BIBLIOTECA'), findsOneWidget);
     expect(find.text('EM ANDAMENTO'), findsWidgets);
+    expect(find.text('DESAFIOS'), findsOneWidget);
     expect(find.text('Hades'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Celeste'),
@@ -55,6 +65,7 @@ void main() {
 
     auth.dispose();
     library.dispose();
+    challenge.dispose();
   });
 }
 
@@ -102,6 +113,26 @@ class _FakeLibraryController extends LibraryController {
 
   @override
   List<LibraryEntry> get entries => _testEntries;
+
+  @override
+  String? get errorMessage => null;
+
+  @override
+  Future<void> refresh() async {}
+}
+
+class _FakeChallengeController extends ChallengeController {
+  _FakeChallengeController()
+      : super(ChallengeRepository(ApiClient(baseUrl: 'http://127.0.0.1')));
+
+  @override
+  ChallengeLoadStatus get status => ChallengeLoadStatus.loaded;
+
+  @override
+  List<Challenge> get challenges => const <Challenge>[];
+
+  @override
+  Checkin get checkin => Checkin.empty;
 
   @override
   String? get errorMessage => null;

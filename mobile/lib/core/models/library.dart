@@ -83,12 +83,14 @@ enum Priority {
   }
 }
 
-/// Status disponiveis na interface do MVP (os demais ficam no backend).
-const List<GameStatus> kMvpStatuses = <GameStatus>[
+/// Status exibidos nos filtros fixos da biblioteca.
+const List<GameStatus> kLibraryStatusFilters = <GameStatus>[
   GameStatus.wantToPlay,
+  GameStatus.backlog,
   GameStatus.playing,
   GameStatus.paused,
   GameStatus.completed,
+  GameStatus.dropped,
 ];
 
 /// Filtro da biblioteca: usado pelos atalhos (presets) e pelo builder.

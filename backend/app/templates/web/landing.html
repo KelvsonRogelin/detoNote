@@ -90,7 +90,7 @@
   <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
     {% set gradients = ['from-brand/40 to-accent/20', 'from-accent/30 to-brand/20', 'from-success/30 to-brand/20', 'from-warning/30 to-brand/20', 'from-danger/30 to-brand/20', 'from-info/30 to-brand/20'] %}
     {% for game in featured %}
-    <article class="chamfer group overflow-hidden border border-line/5 bg-surface transition hover:border-brand/40">
+    <article class="chamfer group overflow-hidden border border-line/5 bg-surface transition duration-200 hover:-translate-y-0.5 hover:border-brand/40 hover:bg-overlay/[0.04] hover:shadow-lg hover:shadow-brand/10">
       <div class="relative flex h-32 items-end bg-gradient-to-br {{ gradients[loop.index0 % gradients|length] }} p-4">
         {% if game.cover_url %}
         <img src="{{ game.cover_url }}" alt="Capa de {{ game.title }}" loading="lazy"

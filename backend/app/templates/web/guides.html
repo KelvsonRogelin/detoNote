@@ -22,7 +22,7 @@
   <div class="mt-8 grid gap-4 md:grid-cols-2">
     {% for guide in guides %}
     <a href="/guias/{{ guide.slug }}"
-       class="chamfer group flex flex-col border border-line/5 bg-surface p-5 transition hover:border-brand/40">
+       class="chamfer group flex flex-col border border-line/5 bg-surface p-5 transition duration-200 hover:-translate-y-0.5 hover:border-brand/40 hover:bg-overlay/[0.04] hover:shadow-lg hover:shadow-brand/10">
       <div class="flex flex-wrap items-center gap-2">
         <span class="chamfer-sm bg-brand/15 px-2 py-0.5 text-[11px] font-medium text-brandink">{{ guide.type.label }}</span>
         <span class="chamfer-sm bg-overlay/5 px-2 py-0.5 text-[11px] text-muted">{{ guide.spoiler_level.label }}</span>

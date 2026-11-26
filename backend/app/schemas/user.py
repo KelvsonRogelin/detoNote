@@ -21,6 +21,26 @@ class PasswordChange(BaseModel):
     new_password: str = Field(min_length=8, max_length=128, examples=["novaSenha123"])
 
 
+class PasswordResetRequest(BaseModel):
+    email: EmailStr
+
+
+class PasswordResetConfirm(BaseModel):
+    token: str = Field(min_length=32, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class PasswordResetRequestResult(BaseModel):
+    """Resposta da solicitacao de redefinicao.
+
+    `reset_path` so e preenchido em desenvolvimento, quando o link tambem e
+    devolvido para a tela em vez de depender do envio por e-mail.
+    """
+
+    message: str
+    reset_path: str | None = None
+
+
 class UserRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

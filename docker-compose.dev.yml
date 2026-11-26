@@ -1,0 +1,34 @@
+# DetoNOTE - Postgres de DESENVOLVIMENTO.
+#
+# Sobe apenas o banco, com a mesma imagem e a mesma versao usadas em producao,
+# para o dev rodar com a mesma engine do deploy. A aplicacao continua rodando
+# nativa (uvicorn --reload) para manter o hot reload.
+#
+# Subir:  docker compose -f docker-compose.dev.yml up -d
+# Parar:  docker compose -f docker-compose.dev.yml down
+# Logs:   docker compose -f docker-compose.dev.yml logs -f db
+#
+# Os dados ficam no volume nomeado `pgdata_dev`, separado do volume de producao.
+
+name: gamehub-dev
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: gamehub
+      POSTGRES_USER: gamehub
+      POSTGRES_PASSWORD: gamehub
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata_dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gamehub -d gamehub"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata_dev:

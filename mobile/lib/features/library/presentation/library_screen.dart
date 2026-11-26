@@ -52,7 +52,10 @@ class LibraryScreen extends StatelessWidget {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       'Ordenada por prioridade (Alta → Baixa)',
-                      style: GhFonts.labelStyle(color: AppColors.textMuted, size: 10),
+                      style: GhFonts.labelStyle(
+                        color: AppColors.textMuted,
+                        size: 10,
+                      ),
                     ),
                   ),
                 ),
@@ -67,7 +70,10 @@ class LibraryScreen extends StatelessWidget {
 }
 
 /// Abre a folha do builder de filtros (status, prioridade e genero).
-Future<void> _openFilterSheet(BuildContext context, LibraryController controller) {
+Future<void> _openFilterSheet(
+  BuildContext context,
+  LibraryController controller,
+) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -89,8 +95,9 @@ class _FilterSheetState extends State<_FilterSheet> {
   late Priority? _priority = widget.controller.filter.priority;
   late String? _genre = widget.controller.filter.genre;
   late int? _platformId = widget.controller.filter.platformId;
-  late final TextEditingController _query =
-      TextEditingController(text: widget.controller.filter.query ?? '');
+  late final TextEditingController _query = TextEditingController(
+    text: widget.controller.filter.query ?? '',
+  );
 
   @override
   void dispose() {
@@ -123,7 +130,9 @@ class _FilterSheetState extends State<_FilterSheet> {
     final List<Platform> platforms = widget.controller.availablePlatforms;
 
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
         child: Column(
@@ -158,12 +167,19 @@ class _FilterSheetState extends State<_FilterSheet> {
               icon: Icon(Icons.expand_more, color: AppColors.textMuted),
               style: TextStyle(color: AppColors.textPrimary, fontSize: 14),
               items: <DropdownMenuItem<GameStatus?>>[
-                const DropdownMenuItem<GameStatus?>(value: null, child: Text('Todos')),
+                const DropdownMenuItem<GameStatus?>(
+                  value: null,
+                  child: Text('Todos'),
+                ),
                 ...GameStatus.values.map(
                   (GameStatus status) => DropdownMenuItem<GameStatus?>(
                     value: status,
                     // "Quero jogar" é a lista de desejo do jogador.
-                    child: Text(status == GameStatus.wantToPlay ? 'Lista de desejo' : status.label),
+                    child: Text(
+                      status == GameStatus.wantToPlay
+                          ? 'Lista de desejo'
+                          : status.label,
+                    ),
                   ),
                 ),
               ],
@@ -200,7 +216,10 @@ class _FilterSheetState extends State<_FilterSheet> {
                 icon: Icon(Icons.expand_more, color: AppColors.textMuted),
                 style: TextStyle(color: AppColors.textPrimary, fontSize: 14),
                 items: <DropdownMenuItem<int?>>[
-                  const DropdownMenuItem<int?>(value: null, child: Text('Todas')),
+                  const DropdownMenuItem<int?>(
+                    value: null,
+                    child: Text('Todas'),
+                  ),
                   ...platforms.map(
                     (Platform platform) => DropdownMenuItem<int?>(
                       value: platform.id,
@@ -221,7 +240,10 @@ class _FilterSheetState extends State<_FilterSheet> {
                 icon: Icon(Icons.expand_more, color: AppColors.textMuted),
                 style: TextStyle(color: AppColors.textPrimary, fontSize: 14),
                 items: <DropdownMenuItem<String?>>[
-                  const DropdownMenuItem<String?>(value: null, child: Text('Todos')),
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text('Todos'),
+                  ),
                   ...genres.map(
                     (String genre) => DropdownMenuItem<String?>(
                       value: genre,
@@ -249,15 +271,9 @@ class _FilterSheetState extends State<_FilterSheet> {
             const SizedBox(height: 24),
             Row(
               children: <Widget>[
-                TextButton(
-                  onPressed: _clear,
-                  child: const Text('Limpar'),
-                ),
+                TextButton(onPressed: _clear, child: const Text('Limpar')),
                 const Spacer(),
-                FilledButton(
-                  onPressed: _apply,
-                  child: const Text('Aplicar'),
-                ),
+                FilledButton(onPressed: _apply, child: const Text('Aplicar')),
               ],
             ),
           ],
@@ -274,7 +290,10 @@ class _FilterLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(text.toUpperCase(), style: GhFonts.labelStyle(color: AppColors.textMuted));
+    return Text(
+      text.toUpperCase(),
+      style: GhFonts.labelStyle(color: AppColors.textMuted),
+    );
   }
 }
 
@@ -291,7 +310,7 @@ class _StatusFilter extends StatelessWidget {
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        itemCount: kMvpStatuses.length + 1,
+        itemCount: kLibraryStatusFilters.length + 1,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (BuildContext context, int index) {
           if (index == 0) {
@@ -301,10 +320,12 @@ class _StatusFilter extends StatelessWidget {
               onTap: () => onSelected(null),
             );
           }
-          final GameStatus status = kMvpStatuses[index - 1];
+          final GameStatus status = kLibraryStatusFilters[index - 1];
           return _FilterChip(
             // "Quero jogar" é a lista de desejo do jogador.
-            label: status == GameStatus.wantToPlay ? 'Lista de desejo' : status.label,
+            label: status == GameStatus.wantToPlay
+                ? 'Lista de desejo'
+                : status.label,
             selected: selected == status,
             onTap: () => onSelected(status),
           );
@@ -315,7 +336,11 @@ class _StatusFilter extends StatelessWidget {
 }
 
 class _FilterChip extends StatelessWidget {
-  const _FilterChip({required this.label, required this.selected, required this.onTap});
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
   final String label;
   final bool selected;
@@ -337,7 +362,9 @@ class _FilterChip extends StatelessWidget {
       backgroundColor: AppColors.surface,
       selectedColor: AppColors.brand,
       side: BorderSide(color: selected ? AppColors.brand : AppColors.border),
-      shape: GhShapes.small(border: selected ? AppColors.brand : AppColors.border),
+      shape: GhShapes.small(
+        border: selected ? AppColors.brand : AppColors.border,
+      ),
     );
   }
 }
@@ -392,7 +419,8 @@ class _LibraryBody extends StatelessWidget {
               EmptyState(
                 icon: Icons.filter_alt_off_outlined,
                 title: 'Nada por aqui',
-                message: 'Nenhum jogo com esses filtros. Tente ajustar ou limpar.',
+                message:
+                    'Nenhum jogo com esses filtros. Tente ajustar ou limpar.',
               ),
             ],
           );
@@ -485,9 +513,15 @@ class _LibraryCard extends StatelessWidget {
                           color: statusColor(entry.status),
                         ),
                         if (entry.platform != null)
-                          _Badge(label: entry.platform!.name, color: AppColors.accent),
+                          _Badge(
+                            label: entry.platform!.name,
+                            color: AppColors.accent,
+                          ),
                         if (entry.priority != null)
-                          _Badge(label: entry.priority!.label, color: AppColors.warning),
+                          _Badge(
+                            label: entry.priority!.label,
+                            color: AppColors.warning,
+                          ),
                         if (entry.platinumAchieved)
                           _Badge(label: 'Platina', color: AppColors.success),
                       ],
@@ -529,7 +563,11 @@ class _Cover extends StatelessWidget {
         color: AppColors.surfaceHigh,
         shape: GhShapes.small(border: AppColors.border),
       ),
-      child: Icon(Icons.videogame_asset_outlined, color: AppColors.textMuted, size: 22),
+      child: Icon(
+        Icons.videogame_asset_outlined,
+        color: AppColors.textMuted,
+        size: 22,
+      ),
     );
 
     if (url == null || url!.isEmpty) return fallback;
@@ -564,7 +602,12 @@ class _Badge extends StatelessWidget {
       ),
       child: Text(
         label.toUpperCase(),
-        style: GhFonts.labelStyle(color: color, size: 9, spacing: 0.8, weight: FontWeight.w600),
+        style: GhFonts.labelStyle(
+          color: color,
+          size: 9,
+          spacing: 0.8,
+          weight: FontWeight.w600,
+        ),
       ),
     );
   }

@@ -98,6 +98,72 @@ class GuideStatus(str, Enum):
 
 
 # ---------------------------------------------------------------------------
+# Suporte
+# ---------------------------------------------------------------------------
+
+
+class SupportRequestType(str, Enum):
+    """Tipo de solicitacao aberta pelo jogador no app ou no portal."""
+
+    BUG = "bug"
+    GAME_REQUEST = "game_request"
+    QUESTION = "question"
+
+    @property
+    def label(self) -> str:
+        return _SUPPORT_TYPE_LABELS[self]
+
+
+class SupportRequestStatus(str, Enum):
+    """Etapa de triagem de um chamado de suporte (gerenciada no backoffice)."""
+
+    OPEN = "open"
+    IN_REVIEW = "in_review"
+    RESOLVED = "resolved"
+    CLOSED = "closed"
+
+    @property
+    def label(self) -> str:
+        return _SUPPORT_STATUS_LABELS[self]
+
+
+# ---------------------------------------------------------------------------
+# Desafios (metas de jogos zerados em um periodo)
+# ---------------------------------------------------------------------------
+
+
+class ChallengeStatus(str, Enum):
+    """Situacao de um desafio. `failed`/`completed` sao avaliados pelo periodo."""
+
+    ACTIVE = "active"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+    @property
+    def label(self) -> str:
+        return _CHALLENGE_STATUS_LABELS[self]
+
+
+class ChallengeUnit(str, Enum):
+    """Unidade de tempo do desafio (ex.: 4 jogos em 1 mes)."""
+
+    DAYS = "days"
+    WEEKS = "weeks"
+    MONTHS = "months"
+    YEARS = "years"
+
+    @property
+    def label(self) -> str:
+        return _CHALLENGE_UNIT_LABELS[self]
+
+    @property
+    def singular(self) -> str:
+        """Rotulo no singular (ex.: 'mês'), usado quando o valor e 1."""
+        return _CHALLENGE_UNIT_SINGULAR[self]
+
+
+# ---------------------------------------------------------------------------
 # Rotulos em portugues (usados pela API, templates e app)
 # ---------------------------------------------------------------------------
 
@@ -142,6 +208,40 @@ _GUIDE_STATUS_LABELS = {
     GuideStatus.REVIEW: "Em revisão",
     GuideStatus.PUBLISHED: "Publicado",
     GuideStatus.ARCHIVED: "Arquivado",
+}
+
+_SUPPORT_TYPE_LABELS = {
+    SupportRequestType.BUG: "Relatar bug",
+    SupportRequestType.GAME_REQUEST: "Inclusão de jogo",
+    SupportRequestType.QUESTION: "Dúvidas ou sugestões",
+}
+
+_SUPPORT_STATUS_LABELS = {
+    SupportRequestStatus.OPEN: "Aberto",
+    SupportRequestStatus.IN_REVIEW: "Em análise",
+    SupportRequestStatus.RESOLVED: "Resolvido",
+    SupportRequestStatus.CLOSED: "Fechado",
+}
+
+_CHALLENGE_STATUS_LABELS = {
+    ChallengeStatus.ACTIVE: "Em andamento",
+    ChallengeStatus.COMPLETED: "Concluído",
+    ChallengeStatus.FAILED: "Não cumprido",
+    ChallengeStatus.CANCELLED: "Cancelado",
+}
+
+_CHALLENGE_UNIT_LABELS = {
+    ChallengeUnit.DAYS: "dias",
+    ChallengeUnit.WEEKS: "semanas",
+    ChallengeUnit.MONTHS: "meses",
+    ChallengeUnit.YEARS: "anos",
+}
+
+_CHALLENGE_UNIT_SINGULAR = {
+    ChallengeUnit.DAYS: "dia",
+    ChallengeUnit.WEEKS: "semana",
+    ChallengeUnit.MONTHS: "mês",
+    ChallengeUnit.YEARS: "ano",
 }
 
 # Status disponiveis no MVP (os demais ficam no modelo, fora da interface por ora).

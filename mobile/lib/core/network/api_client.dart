@@ -68,6 +68,31 @@ class ApiClient {
     return _send(() => _http.delete(_uri(path), headers: _headers()));
   }
 
+  /// Envia `multipart/form-data` (usado para anexar imagens no suporte).
+  ///
+  /// O arquivo e opcional: quando [fileBytes] e [filename] vem nulos, apenas os
+  /// [fields] sao enviados.
+  Future<Map<String, dynamic>> postMultipart(
+    String path, {
+    Map<String, String> fields = const <String, String>{},
+    String fileField = 'attachment',
+    List<int>? fileBytes,
+    String? filename,
+  }) {
+    return _send(() async {
+      final http.MultipartRequest request = http.MultipartRequest('POST', _uri(path));
+      // O `boundary` do multipart e definido pelo proprio http.
+      request.headers.addAll(_headers()..remove('Content-Type'));
+      request.fields.addAll(fields);
+      if (fileBytes != null && filename != null) {
+        request.files.add(
+          http.MultipartFile.fromBytes(fileField, fileBytes, filename: filename),
+        );
+      }
+      return http.Response.fromStream(await _http.send(request));
+    });
+  }
+
   Future<Map<String, dynamic>> _send(Future<http.Response> Function() request) async {
     final http.Response response;
     try {

@@ -1,0 +1,18 @@
+# HTTPS automatico (Let's Encrypt) + reverse proxy para a aplicacao.
+#
+# O dominio vem da variavel DOMAIN definida no .env do docker-compose.
+# O Caddy cuida de emitir e renovar o certificado sozinho - basta o registro
+# DNS do dominio apontar para o IP do servidor e as portas 80/443 estarem livres.
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# O uvicorn roda com --proxy-headers, entao os cabecalhos X-Forwarded-*
+	# repassados aqui garantem que as URLs e redirects saiam como https.
+	reverse_proxy app:8000
+
+	# Logs de acesso, uteis no primeiro deploy.
+	log {
+		output file /data/access.log
+	}
+}

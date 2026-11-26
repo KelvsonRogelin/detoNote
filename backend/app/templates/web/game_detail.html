@@ -5,7 +5,7 @@
 
 {% block content %}
 <section class="mx-auto max-w-5xl px-5 pt-12 sm:pt-16">
-  <a href="/jogos" class="text-xs text-faint hover:text-muted">← Voltar ao catálogo</a>
+  <a href="/jogos" class="chamfer-sm inline-flex items-center border border-line/15 bg-overlay/5 px-4 py-2 text-sm font-medium text-fg transition hover:border-brand/40 hover:bg-brand/10 hover:text-brandink">← Voltar ao catálogo</a>
 
   <div class="mt-6 grid gap-8 lg:grid-cols-[280px_1fr]">
     {# Capa (ou gradiente com a inicial quando não há imagem) #}
@@ -89,12 +89,34 @@
   </div>
 
   {# Ofertas de compra (links de lojas parceiras) #}
+  {% set purchased = library_entry.purchased if library_entry else False %}
   {% if offers %}
   <div class="mt-14">
     <div class="flex flex-wrap items-end justify-between gap-2">
-      <h2 class="text-xl font-bold text-fg">Onde comprar</h2>
-      <p class="text-xs text-faint">A compra é concluída no site da loja parceira.</p>
+      <div>
+        <h2 class="text-xl font-bold text-fg">Onde comprar</h2>
+        <p class="mt-1 text-xs text-faint">A compra é concluída no site da loja parceira.</p>
+      </div>
+      {% if player %}
+      <form method="post" action="/jogos/{{ game.slug }}/comprado">
+        <label class="flex cursor-pointer items-center gap-2">
+          <input type="checkbox" name="purchased" value="on" {% if purchased %}checked{% endif %}
+                 onchange="this.form.submit()"
+                 class="h-4 w-4 rounded border-line/20 bg-canvas accent-brand focus:ring-brand/50">
+          <span class="text-xs font-semibold {% if purchased %}text-success{% else %}text-muted{% endif %}">Comprado</span>
+        </label>
+      </form>
+      {% endif %}
     </div>
+
+    {% if purchased %}
+    <div class="chamfer mt-5 flex items-start gap-3 border border-success/30 bg-success/10 p-4">
+      <span class="text-success" aria-hidden="true">✔</span>
+      <p class="text-sm text-muted">
+        Você marcou este jogo como comprado. Desmarque para ver os links de compra.
+      </p>
+    </div>
+    {% else %}
     <ul class="mt-5 space-y-3">
       {% for offer in offers %}
       <li class="chamfer flex flex-wrap items-center justify-between gap-3 border border-line/5 bg-surface p-4">
@@ -118,6 +140,7 @@
       </li>
       {% endfor %}
     </ul>
+    {% endif %}
   </div>
   {% endif %}
 
@@ -128,7 +151,7 @@
     <div class="mt-5 grid gap-4 sm:grid-cols-2">
       {% for guide in guides %}
       <a href="/guias/{{ guide.slug }}"
-         class="chamfer group border border-line/5 bg-surface p-5 transition hover:border-brand/40">
+         class="chamfer group border border-line/5 bg-surface p-5 transition duration-200 hover:-translate-y-0.5 hover:border-brand/40 hover:bg-overlay/[0.04] hover:shadow-lg hover:shadow-brand/10">
         <div class="flex flex-wrap items-center gap-2">
           <span class="chamfer-sm bg-brand/15 px-2 py-0.5 text-[11px] font-medium text-brandink">{{ guide.type.label }}</span>
           <span class="chamfer-sm bg-overlay/5 px-2 py-0.5 text-[11px] text-muted">{{ guide.spoiler_level.label }}</span>

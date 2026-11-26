@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/models/challenge.dart';
 import '../../../core/models/library.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/gh_shape.dart';
@@ -8,6 +9,7 @@ import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/progress_milestone.dart';
 import '../../auth/state/auth_controller.dart';
 import '../../auth/state/auth_scope.dart';
+import '../../challenge/state/challenge_controller.dart';
 import '../../library/state/library_controller.dart';
 import '../../library/state/library_scope.dart';
 
@@ -17,10 +19,14 @@ class HomeScreen extends StatelessWidget {
     super.key,
     required this.onOpenCatalog,
     required this.onOpenLibrary,
+    required this.challenge,
+    required this.onOpenChallenges,
   });
 
   final VoidCallback onOpenCatalog;
   final VoidCallback onOpenLibrary;
+  final ChallengeController challenge;
+  final VoidCallback onOpenChallenges;
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +40,7 @@ class HomeScreen extends StatelessWidget {
       appBar: AppBar(title: const Text('Início')),
       body: SafeArea(
         child: ListenableBuilder(
-          listenable: library,
+          listenable: Listenable.merge(<Listenable>[library, challenge]),
           builder: (BuildContext context, _) {
             final List<LibraryEntry> entries = library.entries;
             final List<LibraryEntry> activeEntries = entries
@@ -83,6 +89,11 @@ class HomeScreen extends StatelessWidget {
                       const SizedBox(width: 10),
                       Expanded(child: _StatCard(label: 'CONCLUÍDOS', value: completedCount)),
                     ],
+                  ),
+                  const SizedBox(height: 16),
+                  _ChallengesCard(
+                    challenge: challenge,
+                    onOpen: onOpenChallenges,
                   ),
                   const SizedBox(height: 24),
                   if (library.status == LibraryStatus.loading && entries.isEmpty)
@@ -418,6 +429,163 @@ class _HomeCover extends StatelessWidget {
         height: 64,
         fit: BoxFit.cover,
         errorBuilder: (_, _, _) => fallback,
+      ),
+    );
+  }
+}
+
+/// Resumo dos desafios na Home, com atalho para a seção completa.
+class _ChallengesCard extends StatelessWidget {
+  const _ChallengesCard({required this.challenge, required this.onOpen});
+
+  final ChallengeController challenge;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<Challenge> active = challenge.challenges
+        .where((Challenge item) => item.isActive)
+        .take(2)
+        .toList(growable: false);
+    final int activeCount = challenge.activeCount;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: ShapeDecoration(
+        color: AppColors.surface,
+        shape: GhShapes.card(border: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(
+                Icons.emoji_events_outlined,
+                size: 18,
+                color: AppColors.brandSoft,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'DESAFIOS',
+                  style: TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1,
+                  ),
+                ),
+              ),
+              if (challenge.checkin.checkedToday)
+                Row(
+                  children: <Widget>[
+                    Icon(Icons.check_circle, size: 14, color: AppColors.success),
+                    const SizedBox(width: 4),
+                    Text(
+                      'JOGUEI HOJE',
+                      style: GhFonts.labelStyle(
+                        color: AppColors.success,
+                        size: 9,
+                        spacing: 0.6,
+                        weight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (activeCount == 0)
+            Text(
+              'Defina sua meta: quantos jogos zerar e em quanto tempo.',
+              style: TextStyle(
+                color: AppColors.textMuted,
+                fontSize: 12,
+                height: 1.4,
+              ),
+            )
+          else ...<Widget>[
+            Text(
+              activeCount == 1
+                  ? '1 desafio em andamento'
+                  : '$activeCount desafios em andamento',
+              style: TextStyle(
+                color: AppColors.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            ...active.map(
+              (Challenge item) => Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${item.completedCount}/${item.targetCount}',
+                          style: GhFonts.labelStyle(
+                            color: AppColors.textMuted,
+                            size: 10,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    _MiniBar(percent: item.progressPercent),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              onPressed: onOpen,
+              child: const Text('Abrir desafios'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Barra de progresso compacta da Home.
+class _MiniBar extends StatelessWidget {
+  const _MiniBar({required this.percent});
+
+  final int percent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 6,
+      decoration: ShapeDecoration(
+        color: AppColors.surfaceHigh,
+        shape: GhShapes.small(border: AppColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: FractionallySizedBox(
+          widthFactor: percent.clamp(0, 100) / 100,
+          child: Container(color: AppColors.brand),
+        ),
       ),
     );
   }

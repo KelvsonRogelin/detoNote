@@ -80,6 +80,30 @@
   </div>
 
   <div class="chamfer mt-6 border border-line/5 bg-surface p-6">
+    <h2 class="text-sm font-semibold text-fg">Suporte</h2>
+    <p class="mt-1 text-sm text-muted">
+      Encontrou um problema, quer um jogo no catálogo ou tem dúvidas e sugestões? Abra um chamado e acompanhe o andamento.
+    </p>
+    <div class="mt-4 grid gap-3 sm:grid-cols-2">
+      <a href="/suporte?tipo=bug"
+         class="chamfer-sm border border-line/10 bg-canvas p-4 transition hover:border-brand/40 hover:bg-overlay/5">
+        <p class="text-sm font-semibold text-fg">Relatar um bug</p>
+        <p class="mt-1 text-xs text-muted">Algo quebrou ou se comportou de forma estranha.</p>
+      </a>
+      <a href="/suporte?tipo=game_request"
+         class="chamfer-sm border border-line/10 bg-canvas p-4 transition hover:border-brand/40 hover:bg-overlay/5">
+        <p class="text-sm font-semibold text-fg">Solicitar inclusão de jogo</p>
+        <p class="mt-1 text-xs text-muted">Peça a inclusão de um título no catálogo.</p>
+      </a>
+      <a href="/suporte?tipo=question"
+         class="chamfer-sm border border-line/10 bg-canvas p-4 transition hover:border-brand/40 hover:bg-overlay/5">
+        <p class="text-sm font-semibold text-fg">Dúvidas ou sugestões</p>
+        <p class="mt-1 text-xs text-muted">Tem uma dúvida ou uma ideia para o DetoNOTE?</p>
+      </a>
+    </div>
+  </div>
+
+  <div class="chamfer mt-6 border border-line/5 bg-surface p-6">
     <h2 class="text-sm font-semibold text-fg">Sessão</h2>
     <p class="mt-1 text-sm text-muted">
       Encerre a sessão neste dispositivo. Você pode entrar de novo quando quiser.
@@ -90,5 +114,53 @@
       </button>
     </form>
   </div>
+
+  <div class="chamfer mt-6 border border-danger/30 bg-danger/5 p-6">
+    <h2 class="text-sm font-semibold text-danger">Excluir conta</h2>
+    <p class="mt-1 text-sm text-muted">
+      A exclusão é permanente e apaga sua biblioteca, avaliações, progresso e chamados de suporte com seus anexos.
+      Para voltar a usar o DetoNOTE, será necessário criar uma nova conta.
+    </p>
+    <form id="delete-account-form" method="post" action="/perfil/excluir-conta" class="mt-4">
+      <button id="open-delete-account-dialog" type="button"
+              class="chamfer-sm border border-danger/40 bg-danger/10 px-5 py-2.5 text-sm font-semibold text-danger transition hover:bg-danger/20">
+        Excluir minha conta
+      </button>
+    </form>
+  </div>
+
+  <dialog id="delete-account-dialog" class="chamfer w-[min(30rem,90vw)] border border-danger/30 bg-surface p-0 text-muted">
+    <div class="p-6">
+      <h2 class="text-base font-semibold text-danger">Excluir conta permanentemente?</h2>
+      <p class="mt-3 text-sm leading-relaxed text-muted">
+        Seus dados pessoais serão apagados e não poderão ser recuperados. Se quiser usar o DetoNOTE novamente,
+        terá que criar uma nova conta.
+      </p>
+      <form method="dialog" class="mt-6 flex justify-end gap-3">
+        <button value="cancel" class="chamfer-sm border border-line/10 px-4 py-2 text-sm font-medium text-fg hover:bg-overlay/5">
+          Cancelar
+        </button>
+        <button value="confirm" class="chamfer-sm bg-danger px-4 py-2 text-sm font-semibold text-white hover:opacity-90">
+          Confirmar exclusão
+        </button>
+      </form>
+    </div>
+  </dialog>
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var dialog = document.getElementById('delete-account-dialog');
+    var openButton = document.getElementById('open-delete-account-dialog');
+    var form = document.getElementById('delete-account-form');
+    if (!dialog || !openButton || !form) return;
+
+    openButton.addEventListener('click', function () { dialog.showModal(); });
+    dialog.addEventListener('close', function () {
+      if (dialog.returnValue === 'confirm') form.requestSubmit();
+    });
+  })();
+</script>
 {% endblock %}

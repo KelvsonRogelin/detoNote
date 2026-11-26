@@ -1,0 +1,86 @@
+{% extends "admin/base.html" %}
+{% block title %}Suporte — DetoNOTE Backoffice{% endblock %}
+{% block heading %}Suporte{% endblock %}
+{% block subheading %}Chamados abertos no app e no portal{% endblock %}
+
+{% block content %}
+<section class="chamfer border border-line/5 bg-surface">
+  <header class="flex flex-col gap-3 border-b border-line/5 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+    <h2 class="text-sm font-semibold text-fg">{{ requests|length }} chamado(s)</h2>
+    <form method="get" action="/admin/suporte" class="flex flex-wrap items-center gap-2">
+      <input type="search" name="q" value="{{ q }}" placeholder="Buscar assunto ou jogador..."
+             class="chamfer-sm w-48 border border-line/10 bg-canvas px-3 py-1.5 text-sm text-fg placeholder:text-faint focus:border-brand focus:outline-none">
+      <select name="support_type" class="chamfer-sm border border-line/10 bg-canvas px-3 py-1.5 text-sm text-fg">
+        <option value="">Todos os tipos</option>
+        {% for item in support_types %}
+        <option value="{{ item.value }}" {% if selected_type == item.value %}selected{% endif %}>{{ item.label }}</option>
+        {% endfor %}
+      </select>
+      <select name="support_status" class="chamfer-sm border border-line/10 bg-canvas px-3 py-1.5 text-sm text-fg">
+        <option value="">Todos os status</option>
+        {% for item in support_statuses %}
+        <option value="{{ item.value }}" {% if selected_status == item.value %}selected{% endif %}>{{ item.label }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="chamfer-sm border border-line/10 px-3 py-1.5 text-xs text-muted hover:bg-overlay/5">Filtrar</button>
+    </form>
+  </header>
+
+  {% if requests %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-left text-sm">
+      <thead class="text-xs uppercase tracking-wide text-faint">
+        <tr>
+          <th class="px-5 py-2 font-medium">Jogador</th>
+          <th class="px-5 py-2 font-medium">Tipo</th>
+          <th class="px-5 py-2 font-medium">Assunto</th>
+          <th class="px-5 py-2 font-medium">Status</th>
+          <th class="px-5 py-2 font-medium">Recebido</th>
+          <th class="px-5 py-2 text-right font-medium">Ações</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-line/5">
+        {% for item in requests %}
+        <tr class="hover:bg-overlay/[0.03]">
+          <td class="px-5 py-3">
+            <div class="font-medium text-fg">{{ item.user.name }}</div>
+            <div class="text-xs text-faint">{{ item.user.email }}</div>
+          </td>
+          <td class="px-5 py-3">
+            <span class="chamfer-sm px-2 py-0.5 text-[11px]
+              {% if item.type.value == 'bug' %}bg-danger/15 text-danger{% else %}bg-info/15 text-info{% endif %}">
+              {{ item.type.label }}
+            </span>
+          </td>
+          <td class="px-5 py-3 text-muted">{{ item.subject }}</td>
+          <td class="px-5 py-3">
+            <span class="chamfer-sm px-2 py-0.5 text-[11px]
+              {% if item.status.value == 'open' %}bg-info/15 text-info
+              {% elif item.status.value == 'in_review' %}bg-warning/15 text-warning
+              {% elif item.status.value == 'resolved' %}bg-success/15 text-success
+              {% else %}bg-overlay/5 text-muted{% endif %}">
+              {{ item.status.label }}
+            </span>
+          </td>
+          <td class="px-5 py-3 text-muted">
+            {{ item.created_at.strftime('%d/%m/%Y %H:%M') if item.created_at else '—' }}
+          </td>
+          <td class="px-5 py-3">
+            <div class="flex items-center justify-end">
+              <a href="/admin/suporte/{{ item.id }}"
+                 class="chamfer-sm border border-line/10 px-2.5 py-1 text-xs text-muted hover:bg-overlay/5">Abrir</a>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="px-5 py-12 text-center">
+    <p class="text-sm text-muted">Nenhum chamado de suporte.</p>
+    <p class="mt-1 text-xs text-faint">Os chamados abertos no app e no portal aparecem aqui.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -11,7 +11,7 @@
       <span class="chamfer-sm grid h-8 w-8 shrink-0 place-items-center bg-brand/15 text-xs font-bold text-brandink">{{ loop.index }}</span>
       <h3 class="pt-1.5 text-base font-semibold text-fg">{{ section.title }}</h3>
     </div>
-    <div class="mt-3 whitespace-pre-line pl-11 text-sm leading-relaxed text-muted">{{ section.content }}</div>
+    <div class="guide-content mt-3 pl-11 text-sm leading-relaxed text-muted">{{ section.content|markdown }}</div>
   </article>
   {% endfor %}
 </div>
@@ -20,7 +20,7 @@
 {% block content %}
 {% set has_spoiler = guide.spoiler_level.value != 'none' %}
 <section class="mx-auto max-w-4xl px-5 pt-12 sm:pt-16">
-  <a href="/guias" class="text-xs text-faint hover:text-muted">← Todos os detonados</a>
+  <a href="/guias" class="chamfer-sm inline-flex items-center border border-line/15 bg-overlay/5 px-4 py-2 text-sm font-medium text-fg transition hover:border-brand/40 hover:bg-brand/10 hover:text-brandink">← Todos os detonados</a>
 
   <div class="mt-6 flex flex-wrap items-center gap-2">
     <span class="chamfer-sm bg-brand/15 px-2 py-0.5 text-[11px] font-medium text-brandink">{{ guide.type.label }}</span>
@@ -40,12 +40,20 @@
   <div class="mt-8">
     {% if sections %}
       {% if has_spoiler %}
-      {# Aviso de spoiler: o conteúdo fica escondido até o jogador decidir abrir. #}
+      {# Aviso de spoiler: o conteúdo fica escondido até o jogador decidir abrir.
+         O texto explicativo usa a cor de aviso; o botão de continuar usa a cor
+         de destaque, para ficar claro o que é aviso e o que é ação. #}
       <details class="chamfer group border border-warning/20 bg-warning/5 p-5">
-        <summary class="cursor-pointer list-none">
+        <summary class="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3">
           <span class="flex items-center gap-2 text-sm font-medium text-warning">
             <span class="h-1.5 w-1.5 bg-warning"></span>
-            Este guia contém {{ guide.spoiler_level.label|lower }}. Clique para mostrar o conteúdo.
+            Este guia contém {{ guide.spoiler_level.label|lower }}. O conteúdo abaixo revela partes da história.
+          </span>
+          <span class="chamfer-sm inline-flex items-center gap-1.5 bg-brand px-3 py-1.5 text-xs font-semibold text-onbrand transition hover:bg-brand-deep group-open:hidden">
+            Continuar
+          </span>
+          <span class="chamfer-sm hidden items-center gap-1.5 border border-line/10 bg-overlay/5 px-3 py-1.5 text-xs font-semibold text-fg transition hover:bg-overlay/10 group-open:inline-flex">
+            Ocultar conteúdo
           </span>
         </summary>
         <div class="mt-5">{{ section_list(sections) }}</div>

@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/models/app_user.dart';
+import '../../../core/models/support.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/gh_shape.dart';
 import '../../../core/theme/theme_controller.dart';
 import '../../../shared/widgets/gh_text_field.dart';
 import '../../auth/state/auth_controller.dart';
 import '../../auth/state/auth_scope.dart';
+import '../../support/presentation/support_screen.dart';
 
 /// Aba "Perfil": dados do usuario, preferencia de tema e saida da conta.
 class ProfileScreen extends StatelessWidget {
@@ -34,12 +36,127 @@ class ProfileScreen extends StatelessWidget {
           const SizedBox(height: 24),
           const _ThemeSelector(),
           const SizedBox(height: 24),
+          const _SupportSection(),
+          const SizedBox(height: 24),
           SizedBox(
             height: 48,
             child: OutlinedButton.icon(
               onPressed: auth.busy ? null : () => auth.logout(),
               icon: const Icon(Icons.logout, size: 18),
               label: const Text('Sair da conta'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.danger,
+                side: BorderSide(
+                  color: AppColors.danger.withValues(alpha: 0.5),
+                ),
+                shape: GhShapes.small(
+                  border: AppColors.danger.withValues(alpha: 0.5),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _DeleteAccountTile(auth: auth),
+        ],
+      ),
+    );
+  }
+}
+
+class _DeleteAccountTile extends StatelessWidget {
+  const _DeleteAccountTile({required this.auth});
+
+  final AuthController auth;
+
+  Future<void> _confirm(BuildContext context) async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: GhShapes.card(border: AppColors.danger.withValues(alpha: 0.5)),
+        title: Text(
+          'Excluir conta permanentemente?',
+          style: TextStyle(
+            color: AppColors.danger,
+            fontSize: 17,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        content: Text(
+          'Sua conta, biblioteca, avaliações, progresso e chamados de suporte '
+          'com anexos serão apagados e não poderão ser recuperados. '
+          'Para voltar a usar o DetoNOTE, você terá que criar uma nova conta.',
+          style: TextStyle(
+            color: AppColors.textMuted,
+            fontSize: 14,
+            height: 1.4,
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(
+              'Cancelar',
+              style: TextStyle(color: AppColors.textMuted),
+            ),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.danger,
+              foregroundColor: Colors.white,
+              shape: GhShapes.small(),
+            ),
+            child: const Text('Confirmar exclusão'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    final String? error = await auth.deleteAccount();
+    if (error != null && context.mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: ShapeDecoration(
+        color: AppColors.danger.withValues(alpha: 0.06),
+        shape: GhShapes.card(border: AppColors.danger.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            'Excluir conta',
+            style: TextStyle(
+              color: AppColors.danger,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'A exclusão é permanente. Para voltar, será necessário criar uma nova conta.',
+            style: TextStyle(
+              color: AppColors.textMuted,
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: auth.busy ? null : () => _confirm(context),
+              icon: const Icon(Icons.delete_forever_outlined, size: 18),
+              label: const Text('Excluir minha conta'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.danger,
                 side: BorderSide(
@@ -485,6 +602,104 @@ class _InfoTile extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Atalhos de Suporte: relatar um bug, pedir um jogo ou mandar duvidas.
+class _SupportSection extends StatelessWidget {
+  const _SupportSection();
+
+  void _open(BuildContext context, SupportType type) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => SupportScreen(initialType: type)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text('SUPORTE', style: GhFonts.labelStyle(color: AppColors.textMuted)),
+        const SizedBox(height: 8),
+        _ProfileActionTile(
+          icon: Icons.bug_report_outlined,
+          title: 'Relatar um bug',
+          subtitle: 'Algo quebrou ou se comportou de forma estranha',
+          onTap: () => _open(context, SupportType.bug),
+        ),
+        const SizedBox(height: 10),
+        _ProfileActionTile(
+          icon: Icons.add_circle_outline,
+          title: 'Solicitar inclusão de jogo',
+          subtitle: 'Peça a inclusão de um título no catálogo',
+          onTap: () => _open(context, SupportType.gameRequest),
+        ),
+        const SizedBox(height: 10),
+        _ProfileActionTile(
+          icon: Icons.lightbulb_outline,
+          title: 'Dúvidas ou sugestões',
+          subtitle: 'Tem uma dúvida ou uma ideia para o DetoNOTE?',
+          onTap: () => _open(context, SupportType.question),
+        ),
+      ],
+    );
+  }
+}
+
+/// Linha de acao do Perfil (icone + titulo + subtitulo + chevron).
+class _ProfileActionTile extends StatelessWidget {
+  const _ProfileActionTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: ShapeDecoration(
+          color: AppColors.surface,
+          shape: GhShapes.card(border: AppColors.border),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(icon, size: 18, color: AppColors.textMuted),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right, size: 20, color: AppColors.textMuted),
+          ],
+        ),
       ),
     );
   }

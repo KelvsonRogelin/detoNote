@@ -6,7 +6,10 @@
 {% block content %}
 <section class="chamfer border border-line/5 bg-surface">
   <header class="flex flex-col gap-3 border-b border-line/5 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
-    <h2 class="text-sm font-semibold text-fg">{{ games|length }} jogo(s)</h2>
+    <h2 class="text-sm font-semibold text-fg">
+      {{ total }} jogo{{ '' if total == 1 else 's' }}
+      {%- if total_pages > 1 %} — página {{ page }} de {{ total_pages }}{% endif %}
+    </h2>
     <div class="flex items-center gap-2">
       <form method="get" action="/admin/jogos" class="flex items-center gap-2">
         <input type="search" name="q" value="{{ q }}" placeholder="Buscar por título..."
@@ -93,6 +96,36 @@
     <p class="mt-1 text-xs text-faint">Use <span class="chamfer-sm bg-overlay/5 px-1.5 py-0.5">+ Novo jogo</span> ou rode <code class="chamfer-sm bg-overlay/5 px-1.5 py-0.5">python -m app.seed</code>.</p>
     {% endif %}
   </div>
+  {% endif %}
+
+  {# Paginacao: links recarregam a pagina mantendo a busca atual. #}
+  {% if total_pages > 1 %}
+  <nav class="flex flex-wrap items-center justify-center gap-2 border-t border-line/5 px-5 py-3" aria-label="Paginação de jogos">
+    {% if page > 1 %}
+    <a href="{{ request.url.include_query_params(page=page - 1) }}"
+       class="chamfer-sm border border-line/10 px-3 py-1.5 text-xs text-muted hover:bg-overlay/5">Anterior</a>
+    {% else %}
+    <span class="chamfer-sm border border-line/5 px-3 py-1.5 text-xs text-faint">Anterior</span>
+    {% endif %}
+
+    {% for number in page_numbers %}
+      {% if number is none %}
+      <span class="px-1 text-xs text-faint">…</span>
+      {% elif number == page %}
+      <span class="chamfer-sm bg-brand px-3 py-1.5 text-xs font-semibold text-onbrand">{{ number }}</span>
+      {% else %}
+      <a href="{{ request.url.include_query_params(page=number) }}"
+         class="chamfer-sm border border-line/10 px-3 py-1.5 text-xs text-muted hover:bg-overlay/5">{{ number }}</a>
+      {% endif %}
+    {% endfor %}
+
+    {% if page < total_pages %}
+    <a href="{{ request.url.include_query_params(page=page + 1) }}"
+       class="chamfer-sm border border-line/10 px-3 py-1.5 text-xs text-muted hover:bg-overlay/5">Próxima</a>
+    {% else %}
+    <span class="chamfer-sm border border-line/5 px-3 py-1.5 text-xs text-faint">Próxima</span>
+    {% endif %}
+  </nav>
   {% endif %}
 </section>
 {% endblock %}

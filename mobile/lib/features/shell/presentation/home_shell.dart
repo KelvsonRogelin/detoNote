@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_scope.dart';
+import '../../challenge/data/challenge_repository.dart';
+import '../../challenge/presentation/challenge_screen.dart';
+import '../../challenge/state/challenge_controller.dart';
+import '../../donation/presentation/donation_screen.dart';
 import '../../explore/presentation/explore_screen.dart';
 import '../../guides/presentation/guides_screen.dart';
 import '../../home/presentation/home_screen.dart';
@@ -10,7 +14,7 @@ import '../../library/state/library_controller.dart';
 import '../../library/state/library_scope.dart';
 import '../../profile/presentation/profile_screen.dart';
 
-/// Estrutura principal do app autenticado: barra inferior com 5 abas.
+/// Estrutura principal do app autenticado: barra inferior com 7 abas.
 ///
 /// As telas sao mantidas vivas via [IndexedStack] para preservar o estado
 /// (rolagem, filtros) ao alternar entre abas.
@@ -24,18 +28,22 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
   LibraryController? _library;
+  ChallengeController? _challenges;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Cria o controller uma vez, com o ApiClient compartilhado, e carrega
-    // a biblioteca para que o "Catálogo" saiba quais jogos ja foram adicionados.
-    _library ??= LibraryController(LibraryRepository(ApiScope.of(context)))..load();
+    // Cria os controllers uma vez, com o ApiClient compartilhado. A biblioteca
+    // alimenta o "Catálogo" e a Home; os desafios aparecem na Home e na aba.
+    final api = ApiScope.of(context);
+    _library ??= LibraryController(LibraryRepository(api))..load();
+    _challenges ??= ChallengeController(ChallengeRepository(api))..load();
   }
 
   @override
   void dispose() {
     _library?.dispose();
+    _challenges?.dispose();
     super.dispose();
   }
 
@@ -43,10 +51,14 @@ class _HomeShellState extends State<HomeShell> {
         HomeScreen(
           onOpenCatalog: () => _selectTab(1),
           onOpenLibrary: () => _selectTab(2),
+          challenge: _challenges!,
+          onOpenChallenges: () => _selectTab(4),
         ),
         const ExploreScreen(),
         const LibraryScreen(),
         const GuidesScreen(),
+        ChallengeScreen(controller: _challenges!),
+        const DonationScreen(),
         const ProfileScreen(),
       ];
 
@@ -81,6 +93,16 @@ class _HomeShellState extends State<HomeShell> {
               icon: Icon(Icons.menu_book_outlined),
               selectedIcon: Icon(Icons.menu_book),
               label: 'Guias',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.emoji_events_outlined),
+              selectedIcon: Icon(Icons.emoji_events),
+              label: 'Desafios',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.favorite_border),
+              selectedIcon: Icon(Icons.favorite),
+              label: 'Doações',
             ),
             NavigationDestination(
               icon: Icon(Icons.person_outline),

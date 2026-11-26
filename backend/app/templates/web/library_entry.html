@@ -4,7 +4,7 @@
 
 {% block content %}
 <section class="mx-auto max-w-3xl px-5 pt-12 sm:pt-16">
-  <a href="/minha-biblioteca" class="text-xs text-faint hover:text-muted">← Minha Biblioteca</a>
+  <a href="/minha-biblioteca" class="chamfer-sm inline-flex items-center border border-line/15 bg-overlay/5 px-4 py-2 text-sm font-medium text-fg transition hover:border-brand/40 hover:bg-brand/10 hover:text-brandink">← Minha Biblioteca</a>
 
   <div class="mt-6 flex items-center gap-4">
     {% if entry.game.cover_url %}
@@ -61,10 +61,13 @@
     <div>
       <div class="flex items-center justify-between">
         <span class="lbl text-muted">Progresso</span>
-        <span class="lbl text-faint">{{ entry.progress | progress_label }} · {{ entry.progress | progress_milestone }}%</span>
+        <span class="lbl text-faint">
+          <span id="progress-label">{{ entry.progress | progress_label }}</span> ·
+          <span id="progress-percent">{{ entry.progress | progress_milestone }}%</span>
+        </span>
       </div>
       {% set lit = entry.progress | progress_segments %}
-      <div class="prog-track mt-2">
+      <div id="progress-track" class="prog-track mt-2">
         {% for i in range(4) %}
         <span class="seg{% if i < lit %} on{% endif %}"></span>
         {% endfor %}
@@ -100,6 +103,59 @@
       </label>
     </div>
 
+    {# "Onde comprar": disponível em qualquer status. O check "Comprado"
+       apenas esconde os links, como no app. #}
+    <div>
+      <div class="flex items-center justify-between">
+        <span class="lbl text-muted">Onde comprar</span>
+        <label class="flex items-center gap-2">
+          <input type="checkbox" id="purchased" name="purchased" value="on"
+                 {% if entry.purchased %}checked{% endif %}
+                 class="h-4 w-4 rounded border-line/20 bg-canvas accent-brand focus:ring-brand/50">
+          <span class="text-xs font-semibold {% if entry.purchased %}text-success{% else %}text-muted{% endif %}">Comprado</span>
+        </label>
+      </div>
+
+      <div id="buy-offers" class="{% if entry.purchased %}hidden{% endif %}">
+        {% if offers %}
+        <ul class="mt-3 space-y-2">
+          {% for offer in offers %}
+          <li class="chamfer-sm flex items-center justify-between gap-3 border border-line/10 bg-overlay/5 p-3">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <p class="truncate text-sm font-semibold text-fg">{{ offer.store }}</p>
+                {% if offer.id == best_offer_id %}
+                <span class="chamfer-sm bg-success/15 px-2 py-0.5 text-[11px] font-medium text-success">Melhor preço</span>
+                {% endif %}
+              </div>
+              <p class="mt-0.5 text-xs text-muted">
+                {% if offer.price_cents is not none %}{{ format_price(offer.price_cents, offer.currency) }}{% else %}Ver preço na loja{% endif %}
+                {% if offer.platform %} · {{ offer.platform.name }}{% endif %}
+                {% if offer.edition %} · {{ offer.edition }}{% endif %}
+              </p>
+            </div>
+            <a href="{{ offer.url }}" target="_blank" rel="sponsored nofollow noopener"
+               class="chamfer-sm shrink-0 bg-brand px-4 py-2 text-xs font-semibold text-onbrand transition hover:bg-brand-deep">
+              Comprar
+            </a>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="mt-3 text-xs text-muted">Nenhum link de compra disponível no momento.</p>
+        {% endif %}
+      </div>
+
+      <div id="buy-notice" class="{% if not entry.purchased %}hidden{% endif %}">
+        <div class="chamfer-sm mt-3 flex items-start gap-2 border border-success/30 bg-success/10 p-3">
+          <span class="text-success" aria-hidden="true">✔</span>
+          <p class="text-xs text-muted">
+            Você marcou este jogo como comprado. Desmarque para ver os links de compra.
+          </p>
+        </div>
+      </div>
+    </div>
+
     <div class="flex flex-wrap gap-3">
       <button type="submit" class="chamfer-sm bg-brand px-5 py-2.5 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
         Salvar alterações
@@ -110,10 +166,61 @@
     </div>
   </form>
 
-  <form method="post" action="/minha-biblioteca/{{ entry.game_id }}/remover" class="mt-6 border-t border-line/5 pt-6">
+  <form method="post" action="/minha-biblioteca/{{ entry.game_id }}/remover"
+        onsubmit="return confirm('Remover &quot;{{ entry.game.title }}&quot; da sua biblioteca? Status, progresso e anotação serão perdidos.');"
+        class="mt-6 border-t border-line/5 pt-6">
     <button type="submit" class="chamfer-sm border border-danger/30 bg-danger/10 px-5 py-2.5 text-sm font-semibold text-danger transition hover:bg-danger/20">
       Remover da biblioteca
     </button>
   </form>
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    // "Zerado" e "Concluído" são o mesmo estado, então andam juntos
+    // (mesma regra da folha de edição do app mobile).
+    const labels = {0: 'Não iniciado', 25: 'Comecei', 50: 'Metade', 75: 'Quase lá', 100: 'Zerado'};
+    const status = document.getElementById('status');
+    const radios = Array.from(document.querySelectorAll('input[name="progress"]'));
+    const segs = Array.from(document.querySelectorAll('#progress-track .seg'));
+    const label = document.getElementById('progress-label');
+    const percent = document.getElementById('progress-percent');
+
+    function setStage(value) {
+      radios.forEach((r) => { r.checked = Number(r.value) === value; });
+      segs.forEach((s, i) => { s.classList.toggle('on', i < value / 25); });
+      if (label) label.textContent = labels[value] || '';
+      if (percent) percent.textContent = value + '%';
+    }
+
+    if (status && radios.length) {
+      status.addEventListener('change', () => {
+        if (status.value === 'completed') setStage(100);
+        else if (status.value === 'want_to_play') setStage(0);
+      });
+
+      radios.forEach((radio) => {
+        radio.addEventListener('change', () => {
+          const stage = Number(radio.value);
+          if (stage === 100) status.value = 'completed';
+          else if (status.value === 'completed') status.value = 'playing';
+          else if (status.value === 'want_to_play' && stage !== 0) status.value = 'playing';
+        });
+      });
+    }
+
+    // Esconde os links de compra quando o jogo é marcado como comprado.
+    const purchased = document.getElementById('purchased');
+    const offers = document.getElementById('buy-offers');
+    const notice = document.getElementById('buy-notice');
+    if (purchased) {
+      purchased.addEventListener('change', () => {
+        if (offers) offers.classList.toggle('hidden', purchased.checked);
+        if (notice) notice.classList.toggle('hidden', !purchased.checked);
+      });
+    }
+  })();
+</script>
 {% endblock %}

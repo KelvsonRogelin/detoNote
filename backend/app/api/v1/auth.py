@@ -3,15 +3,31 @@
 Autorizacao: cada usuario so acessa os proprios dados.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbSession
 from app.core.config import settings
+from app.core.password_reset import (
+    build_password_reset_path,
+    prepare_password_reset,
+    reset_password,
+    send_password_reset_email,
+)
 from app.core.security import create_access_token, hash_password, verify_password
+from app.core.uploads import remove_support_attachment
 from app.models import User
-from app.schemas import PasswordChange, TokenWithUser, UserCreate, UserLogin, UserRead
+from app.schemas import (
+    PasswordChange,
+    PasswordResetConfirm,
+    PasswordResetRequest,
+    PasswordResetRequestResult,
+    TokenWithUser,
+    UserCreate,
+    UserLogin,
+    UserRead,
+)
 
 router = APIRouter(prefix="/auth", tags=["Autenticação"])
 
@@ -89,6 +105,66 @@ def change_password(payload: PasswordChange, current_user: CurrentUser, db: DbSe
 
     current_user.password_hash = hash_password(payload.new_password)
     db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/password/forgot",
+    response_model=PasswordResetRequestResult,
+    summary="Solicita um link para redefinir a senha",
+)
+def forgot_password(
+    payload: PasswordResetRequest,
+    background_tasks: BackgroundTasks,
+    db: DbSession,
+) -> PasswordResetRequestResult:
+    delivery = prepare_password_reset(db, str(payload.email))
+    reset_path: str | None = None
+    if delivery is not None:
+        background_tasks.add_task(send_password_reset_email, *delivery)
+        # Atalho de desenvolvimento (PASSWORD_RESET_SHOW_LINK): devolve tambem o
+        # link para o app exibir na tela, sem depender de e-mail. Em producao
+        # fica desligado e a resposta continua generica (anti-enumeracao).
+        if settings.password_reset_show_link:
+            reset_path = build_password_reset_path(delivery[1])
+    return PasswordResetRequestResult(
+        message=(
+            "Se o e-mail estiver cadastrado, enviaremos um link para redefinir a senha."
+        ),
+        reset_path=reset_path,
+    )
+
+
+@router.post(
+    "/password/reset",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Redefine a senha usando um link temporário",
+)
+def reset_forgotten_password(payload: PasswordResetConfirm, db: DbSession) -> Response:
+    if not reset_password(db, payload.token, payload.new_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Este link é inválido ou expirou. Solicite um novo.",
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete(
+    "/me",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Exclui permanentemente a conta autenticada",
+)
+def delete_account(current_user: CurrentUser, db: DbSession) -> Response:
+    """Remove os dados pessoais e encerra as sessoes ao invalidar o usuario."""
+    attachments = [
+        request.attachment_url
+        for request in current_user.support_requests
+        if request.attachment_url
+    ]
+    db.delete(current_user)
+    db.commit()
+    for attachment_url in attachments:
+        remove_support_attachment(attachment_url)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

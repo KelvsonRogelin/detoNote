@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}DetoNOTE Backoffice{% endblock %}</title>
-  <link rel="icon" type="image/png" sizes="32x32" href="/static/img/favicon-32.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="/static/img/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/img/favicon-32.png?v=3">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/img/apple-touch-icon.png?v=3">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -21,7 +21,7 @@
   </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/htmx.org@2.0.4"></script>
-  <link rel="stylesheet" href="{{ url_for('static', path='/css/app.css') }}?v=3">
+  <link rel="stylesheet" href="{{ url_for('static', path='/css/app.css') }}?v=4">
   <script>
     tailwind.config = {
       theme: {
@@ -56,6 +56,10 @@
 </head>
 <body class="bg-canvas font-sans text-muted antialiased">
 
+  {# Aviso de retorno das acoes (salvar/excluir), exibido no fluxo da pagina. #}
+  {% set flash_message = request.query_params.get('flash') %}
+  {% set flash_level = request.query_params.get('level', 'success') %}
+
   {# Bloco "page": o layout completo do backoffice. Telas públicas (login)
      sobrescrevem este bloco e não precisam de um usuário autenticado. #}
   {% block page %}
@@ -63,7 +67,7 @@
     <aside class="hidden w-64 shrink-0 border-r border-line/5 bg-surface md:flex md:flex-col">
       <div class="px-5 py-6">
         <a href="/admin" class="flex items-center gap-2">
-          <img src="/static/img/detonote_logo.png" alt="DetoNOTE" class="h-9 w-auto">
+          <img src="/static/img/detonote_logo.png?v=3" alt="DetoNOTE" class="h-9 w-auto">
           <span class="text-lg font-semibold tracking-tight text-fg">DetoNOTE</span>
         </a>
         <p class="mt-1 pl-16 text-xs text-faint">Backoffice</p>
@@ -74,6 +78,7 @@
           ('games', '/admin/jogos', 'Jogos', '▤'),
           ('platforms', '/admin/plataformas', 'Plataformas', '◈'),
           ('guides', '/admin/guias', 'Guias e detonados', '≣'),
+          ('support', '/admin/suporte', 'Suporte', '✦'),
         ] %}
         {% for key, href, label, icon in items %}
         <a href="{{ href }}"
@@ -89,7 +94,7 @@
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col">
-      <header class="flex items-center justify-between border-b border-line/5 bg-surface/80 px-5 py-3 backdrop-blur">
+      <header class="relative z-30 flex items-center justify-between border-b border-line/5 bg-surface/80 px-5 py-3 backdrop-blur">
         <div>
           <h1 class="text-base font-semibold text-fg">{% block heading %}{% endblock %}</h1>
           <p class="text-xs text-faint">{% block subheading %}{% endblock %}</p>
@@ -105,25 +110,21 @@
       </header>
 
       <main class="flex-1 space-y-6 p-5">
+        {# O aviso ocupa espaco no fluxo para nao cobrir o cabecalho ou o conteudo. #}
+        {% if flash_message %}
+        <div id="admin-flash-banner" role="status" aria-live="polite" data-level="{{ flash_level }}"
+             class="chamfer-sm flex items-start gap-3 border px-4 py-3 text-sm
+                    {% if flash_level == 'error' %}border-danger/40 bg-danger/15 text-danger{% else %}border-success/40 bg-success/15 text-success{% endif %}">
+          <span class="leading-none">{% if flash_level == 'error' %}!{% else %}OK{% endif %}</span>
+          <span class="flex-1">{{ flash_message }}</span>
+          <button type="button" data-flash-banner-dismiss aria-label="Fechar aviso" class="leading-none opacity-70 hover:opacity-100">x</button>
+        </div>
+        {% endif %}
         {% block content %}{% endblock %}
       </main>
     </div>
   </div>
   {% endblock %}
-
-  {# Aviso de retorno das acoes (salvar/excluir). Vem pela query string e e
-     removido da URL pelo script abaixo, para nao reaparecer ao recarregar. #}
-  {% set flash_message = request.query_params.get('flash') %}
-  {% set flash_level = request.query_params.get('level', 'success') %}
-  {% if flash_message %}
-  <div id="admin-flash" role="status" aria-live="polite" data-level="{{ flash_level }}"
-       class="chamfer-sm fixed right-5 top-5 z-[70] flex max-w-sm items-start gap-3 border px-4 py-3 text-sm shadow-xl
-              {% if flash_level == 'error' %}border-danger/40 bg-danger/15 text-danger{% else %}border-success/40 bg-success/15 text-success{% endif %}">
-    <span class="leading-none">{% if flash_level == 'error' %}!{% else %}OK{% endif %}</span>
-    <span class="flex-1">{{ flash_message }}</span>
-    <button type="button" data-flash-dismiss aria-label="Fechar aviso" class="leading-none opacity-70 hover:opacity-100">x</button>
-  </div>
-  {% endif %}
 
   {# Confirmacao de exclusao: formularios com data-confirm abrem este dialogo
      antes de enviar, avisando que a remocao e permanente. #}
@@ -146,14 +147,12 @@
 
   <script>
     (function () {
-      // Aviso de sucesso/erro: some sozinho e limpa o parametro da URL.
-      var flash = document.getElementById('admin-flash');
-      if (!flash) return;
-
-      var dismiss = function () { flash.remove(); };
-      var closeButton = flash.querySelector('[data-flash-dismiss]');
-      if (closeButton) closeButton.addEventListener('click', dismiss);
-      window.setTimeout(dismiss, 6000);
+      // Aviso em fluxo normal: fecha sob demanda e limpa os parametros da URL.
+      var banner = document.getElementById('admin-flash-banner');
+      if (banner) {
+        var closeButton = banner.querySelector('[data-flash-banner-dismiss]');
+        if (closeButton) closeButton.addEventListener('click', function () { banner.remove(); });
+      }
 
       try {
         var url = new URL(window.location.href);

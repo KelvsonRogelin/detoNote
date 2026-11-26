@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- O app consome a API do DetoNOTE: rede e obrigatoria em todos os builds. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Lembrete diario de check-in ("voce jogou hoje?"): Android 13+. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
         android:label="DetoNOTE"
         android:name="${applicationName}"

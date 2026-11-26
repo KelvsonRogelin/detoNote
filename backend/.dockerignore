@@ -1,0 +1,33 @@
+# Arquivos que nao precisam entrar na imagem.
+
+# Ambiente virtual e caches locais
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Banco local e artefatos de teste
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+.coverage
+htmlcov/
+coverage.xml
+
+# Segredos e arquivos de ambiente (passados por variaveis no compose)
+.env
+.env.*
+!.env.example
+
+# APK servido pelo portal (montado como volume em producao)
+app/static/downloads/*.apk
+
+# Metadados do build
+Dockerfile
+.dockerignore

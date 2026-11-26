@@ -9,9 +9,12 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
 if TYPE_CHECKING:  # pragma: no cover
+    from app.models.challenge import Challenge, PlayCheckin
     from app.models.guide import Guide, GuideProgress
     from app.models.library import UserGame
+    from app.models.password_reset import PasswordResetToken
     from app.models.review import Review
+    from app.models.support import SupportRequest
 
 
 class User(Base):
@@ -34,5 +37,17 @@ class User(Base):
     reviews: Mapped[list["Review"]] = relationship(back_populates="user", cascade="all, delete-orphan")
     guides: Mapped[list["Guide"]] = relationship(back_populates="author")
     guide_progress: Mapped[list["GuideProgress"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    support_requests: Mapped[list["SupportRequest"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    password_reset_tokens: Mapped[list["PasswordResetToken"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    challenges: Mapped[list["Challenge"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    play_checkins: Mapped[list["PlayCheckin"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )

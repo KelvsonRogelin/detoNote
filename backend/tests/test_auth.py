@@ -8,7 +8,27 @@ Contrato verificado:
 - troca de senha exige a senha atual e passa a valer no login seguinte.
 """
 
+import hashlib
+from datetime import UTC, datetime, timedelta
+
 from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.config import settings
+from app.models import (
+    Game,
+    GameStatus,
+    Guide,
+    GuideProgress,
+    GuideSection,
+    PasswordResetToken,
+    Review,
+    SupportRequest,
+    SupportRequestType,
+    User,
+    UserGame,
+)
 
 EMAIL = "ana@gamehub.app"
 PASSWORD = "senhaSegura123"
@@ -209,3 +229,185 @@ def test_change_password_updates_login_credentials(client: TestClient) -> None:
     assert response.status_code == 204
     assert _login(client, password=PASSWORD).status_code == 401
     assert _login(client, password=NEW_PASSWORD).status_code == 200
+
+
+def test_delete_account_requires_token(client: TestClient) -> None:
+    response = client.delete("/api/v1/auth/me")
+
+    assert response.status_code == 401
+
+
+def test_delete_account_removes_personal_data_and_support_attachment(
+    client: TestClient,
+    db_session: Session,
+    tmp_path,
+    monkeypatch,
+) -> None:
+    from app.core import uploads
+
+    registration = _register(client)
+    token = registration.json()["access_token"]
+    user_id = registration.json()["user"]["id"]
+    user = db_session.get(User, user_id)
+    assert user is not None
+
+    game = Game(title="Hades", slug="hades-account-delete")
+    db_session.add(game)
+    db_session.flush()
+
+    guide = Guide(
+        game_id=game.id,
+        author_id=user.id,
+        title="Guia do jogo",
+        slug="guia-account-delete",
+    )
+    db_session.add(guide)
+    db_session.flush()
+    guide_id = guide.id
+    section = GuideSection(
+        guide_id=guide.id,
+        title="Começo",
+        position=1,
+        content="Conteúdo",
+    )
+    db_session.add(section)
+    db_session.flush()
+
+    attachment_directory = tmp_path / "support"
+    attachment_directory.mkdir()
+    attachment = attachment_directory / "ticket.png"
+    attachment.write_bytes(b"test-image")
+    monkeypatch.setattr(uploads, "SUPPORT_ATTACHMENT_DIRECTORY", attachment_directory)
+
+    db_session.add_all(
+        [
+            UserGame(user_id=user.id, game_id=game.id, status=GameStatus.PLAYING),
+            Review(user_id=user.id, game_id=game.id, score=8),
+            GuideProgress(user_id=user.id, guide_section_id=section.id),
+            SupportRequest(
+                user_id=user.id,
+                type=SupportRequestType.BUG,
+                subject="Erro no app",
+                message="Descrição detalhada do problema.",
+                attachment_url="/static/img/support/ticket.png",
+            ),
+        ]
+    )
+    db_session.commit()
+    db_session.expire_all()
+
+    response = client.delete(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert not attachment.exists()
+    assert db_session.scalar(select(User.id).where(User.id == user_id)) is None
+    for model in (UserGame, Review, GuideProgress, SupportRequest):
+        assert db_session.scalar(
+            select(func.count()).select_from(model).where(model.user_id == user_id)
+        ) == 0
+
+    # Conteudo editorial continua publicado, sem vinculo com a conta removida.
+    remaining_guide = db_session.get(Guide, guide_id)
+    assert remaining_guide is not None
+    assert remaining_guide.author_id is None
+
+    assert client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {token}"},
+    ).status_code == 401
+
+
+def test_password_reset_request_is_generic_and_token_is_single_use(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(settings, "password_reset_show_link", True)
+    registration = _register(client)
+    user_id = registration.json()["user"]["id"]
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        "app.api.v1.auth.send_password_reset_email",
+        lambda email, token: sent.append((email, token)),
+    )
+
+    known = client.post(
+        "/api/v1/auth/password/forgot",
+        json={"email": EMAIL},
+    )
+    unknown = client.post(
+        "/api/v1/auth/password/forgot",
+        json={"email": "ningueme@gamehub.app"},
+    )
+
+    assert known.status_code == unknown.status_code == 200
+    # A mensagem e generica para nao revelar contas; com o atalho de dev ligado
+    # o link tambem e devolvido para exibir na tela, sem depender de e-mail.
+    assert known.json()["message"] == unknown.json()["message"]
+    assert known.json()["reset_path"].startswith("/redefinir-senha?token=")
+    assert unknown.json()["reset_path"] is None
+    assert len(sent) == 1
+    # Reenvio imediato e bloqueado: nao gera novo token nem novo link.
+    assert (
+        client.post(
+            "/api/v1/auth/password/forgot",
+            json={"email": EMAIL},
+        ).json()["reset_path"]
+        is None
+    )
+    assert len(sent) == 1
+    raw_token = sent[0][1]
+    stored_token = db_session.scalar(
+        select(PasswordResetToken).where(PasswordResetToken.user_id == user_id)
+    )
+    assert stored_token is not None
+    assert stored_token.token_hash != raw_token
+
+    reset = client.post(
+        "/api/v1/auth/password/reset",
+        json={"token": raw_token, "new_password": "senhaNova456"},
+    )
+    assert reset.status_code == 204
+    assert _login(client).status_code == 401
+    assert _login(client, password="senhaNova456").status_code == 200
+    assert client.post(
+        "/api/v1/auth/password/reset",
+        json={"token": raw_token, "new_password": "outraSenha789"},
+    ).status_code == 400
+
+    expired_token = "expired-" + ("x" * 40)
+    db_session.add(
+        PasswordResetToken(
+            user_id=user_id,
+            token_hash=hashlib.sha256(expired_token.encode()).hexdigest(),
+            expires_at=datetime.now(UTC) - timedelta(minutes=1),
+        )
+    )
+    db_session.commit()
+    assert client.post(
+        "/api/v1/auth/password/reset",
+        json={"token": expired_token, "new_password": "senhaExpirada123"},
+    ).status_code == 400
+    assert _login(client, password="senhaNova456").status_code == 200
+
+
+def test_password_reset_request_hides_link_when_show_link_disabled(
+    client: TestClient,
+    monkeypatch,
+) -> None:
+    """Com PASSWORD_RESET_SHOW_LINK desligado (producao) nada de link e exposto."""
+    monkeypatch.setattr(settings, "password_reset_show_link", False)
+    _register(client)
+    monkeypatch.setattr(
+        "app.api.v1.auth.send_password_reset_email",
+        lambda email, token: None,
+    )
+
+    response = client.post("/api/v1/auth/password/forgot", json={"email": EMAIL})
+
+    assert response.status_code == 200
+    assert response.json()["reset_path"] is None

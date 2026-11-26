@@ -1,0 +1,82 @@
+# DetoNOTE - stack de producao: PostgreSQL + aplicacao + Caddy (HTTPS automatico).
+#
+# Antes do primeiro deploy, crie um arquivo `.env` ao lado deste compose
+# (o Docker Compose carrega ele automaticamente) com pelo menos:
+#
+#   DOMAIN=seudominio.com
+#   POSTGRES_PASSWORD=<senha-forte>
+#   SECRET_KEY=<32+ bytes aleatorios>
+#   SESSION_SECRET=<32+ bytes aleatorios>
+#
+# Gere os segredos com:
+#   python -c "import secrets; print(secrets.token_urlsafe(48))"
+#
+# Subir:    docker compose up -d --build
+# Atualizar: git pull; docker compose up -d --build
+# Logs:     docker compose logs -f app
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gamehub}
+      POSTGRES_USER: ${POSTGRES_USER:-gamehub}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gamehub} -d ${POSTGRES_DB:-gamehub}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_NAME: ${APP_NAME:-DetoNOTE API}
+      # Em producao DEBUG precisa ser false: e isso que ativa cookies Secure.
+      DEBUG: "false"
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-gamehub}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-gamehub}
+      SECRET_KEY: ${SECRET_KEY:?defina SECRET_KEY no .env}
+      SESSION_SECRET: ${SESSION_SECRET:?defina SESSION_SECRET no .env}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-10080}
+      # Restringe o CORS ao proprio dominio do portal/app.
+      CORS_ORIGINS: '["https://${DOMAIN}"]'
+      APP_DOWNLOAD_URL: ${APP_DOWNLOAD_URL:-https://${DOMAIN}/static/downloads/detonote.apk}
+    # Aplica as migracoes antes de subir a aplicacao (roda a cada reinicio).
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000
+             --proxy-headers --forwarded-allow-ips='*'
+             --workers ${UVICORN_WORKERS:-2}"
+    expose:
+      - "8000"
+    volumes:
+      # Permite publicar um APK novo em /baixar sem reconstruir a imagem.
+      - ./backend/app/static/downloads:/app/app/static/downloads
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?defina DOMAIN no .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

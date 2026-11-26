@@ -22,6 +22,7 @@ A **API REST** (`/api/v1/*`) é consumida pelo app mobile. O **portal web** (`/`
 - [Usuários de demonstração](#usuários-de-demonstração)
 - [App mobile (Flutter)](#app-mobile-flutter)
 - [Testes](#testes)
+- [Deploy em produção (Docker)](#deploy-em-produção-docker)
 - [Variáveis de ambiente](#variáveis-de-ambiente)
 - [Convenções do projeto](#convenções-do-projeto)
 
@@ -30,8 +31,10 @@ A **API REST** (`/api/v1/*`) é consumida pelo app mobile. O **portal web** (`/`
 ## Requisitos
 
 - **Python 3.11+** (o backend é testado com 3.13)
+- **Docker** — usado para subir o PostgreSQL de desenvolvimento ([`docker-compose.dev.yml`](docker-compose.dev.yml))
 - **Flutter** com **Dart 3.11+** (apenas para o app mobile)
-- Nada mais: o banco padrão é **SQLite** (arquivo local, zero configuração). Em produção basta trocar a `DATABASE_URL` para PostgreSQL.
+
+O banco é **PostgreSQL** tanto no desenvolvimento quanto em produção. A única diferença entre os ambientes é a `DATABASE_URL`.
 
 ---
 
@@ -56,7 +59,12 @@ gamehub/
 │   ├── tests/                   # testes (pytest)
 │   ├── alembic.ini
 │   ├── pytest.ini
-│   └── requirements.txt
+│   ├── requirements.txt
+│   ├── Dockerfile               # imagem de producao
+│   └── .dockerignore
+├── Caddyfile                    # HTTPS automatico + reverse proxy
+├── docker-compose.yml           # stack de producao (db + app + caddy)
+├── docker-compose.dev.yml       # PostgreSQL de desenvolvimento
 └── mobile/                      # app Flutter
     ├── lib/
     │   ├── core/                # config, modelos, rede, tema, storage
@@ -81,7 +89,19 @@ python -m venv .venv
 
 Em Linux/macOS use `python3 -m venv .venv` e `.venv/bin/python -m pip install -r requirements.txt`.
 
-### 2. Configurar as variáveis de ambiente
+### 2. Subir o PostgreSQL de desenvolvimento
+
+O dev roda com a **mesma imagem do PostgreSQL usada em produção**. Só o banco vai para o Docker — a aplicação continua rodando nativa, mantendo o hot reload.
+
+Execute a partir da **raiz do projeto**:
+
+```powershell
+docker compose -f docker-compose.dev.yml up -d
+```
+
+O banco fica em `localhost:5432` (usuário, senha e base: `gamehub`). Para parar: `docker compose -f docker-compose.dev.yml down`.
+
+### 3. Configurar as variáveis de ambiente
 
 Copie o exemplo e ajuste os valores:
 
@@ -89,22 +109,22 @@ Copie o exemplo e ajuste os valores:
 copy .env.example .env
 ```
 
-O `.env` **não é versionado**. Em desenvolvimento os valores padrão já funcionam sem nenhuma alteração.
+O `.env` **não é versionado**. O exemplo já aponta para o Postgres local, então em desenvolvimento não precisa de nenhuma alteração. Para rodar sem Docker, descomente a linha do SQLite no `.env`.
 
-### 3. Aplicar as migrações do banco
+### 4. Aplicar as migrações do banco
 
 ```powershell
 .venv\Scripts\python.exe -m alembic upgrade head
 ```
 
-### 4. Carregar os dados de demonstração (opcional, mas recomendado)
+### 5. Carregar os dados de demonstração (opcional, mas recomendado)
 
 ```powershell
 .venv\Scripts\python.exe -m app.seed          # cria/atualiza os dados de demo
 .venv\Scripts\python.exe -m app.seed --reset  # apaga e recria apenas os dados de demo
 ```
 
-### 5. Subir o servidor
+### 6. Subir o servidor
 
 ```powershell
 .venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
@@ -131,6 +151,7 @@ Use `--host 0.0.0.0` para que o **app mobile em um aparelho físico** consiga ac
 | `/jogos/{slug}` | Detalhe do jogo (inclui a seção **Onde comprar**) |
 | `/guias` · `/guias/{slug}` | Lista e leitura de detonados |
 | `/entrar` · `/criar-conta` · `/sair` | Autenticação do jogador |
+| `/esqueci-senha` · `/redefinir-senha` | Solicitação e troca de senha por link temporário |
 | `/perfil` · `/perfil/senha` | Dados do jogador e troca de senha |
 | `/minha-biblioteca` | Biblioteca pessoal (filtros, status, progresso) |
 
@@ -153,12 +174,26 @@ Use `--host 0.0.0.0` para que o **app mobile em um aparelho físico** consiga ac
 | `POST` | `/auth/login` | Login (retorna token JWT) |
 | `GET` | `/auth/me` | Perfil do usuário autenticado |
 | `POST` | `/auth/password` | Troca de senha (usuário logado) |
+| `POST` | `/auth/password/forgot` | Solicita link temporário de redefinição |
+| `POST` | `/auth/password/reset` | Redefine a senha com token de uso único |
 | `GET` | `/games` · `/games/{id}` | Catálogo com busca/filtros e detalhe do jogo |
 | `GET` | `/guides` | Detonados publicados |
 | `GET` · `POST` | `/library` | Lista e adiciona jogos à biblioteca |
 | `GET` · `PATCH` | `/library/{game_id}` | Detalhe e atualização de um item da biblioteca |
 
 Autenticação via header `Authorization: Bearer <token>`.
+
+### E-mail de redefinição de senha
+
+Configure no `backend/.env`:
+
+- `PUBLIC_WEB_URL`: endereço web alcançável pelo usuário; use HTTPS em produção e o IP da máquina na rede local durante testes pelo Android.
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` e `SMTP_FROM_EMAIL`.
+- `SMTP_STARTTLS` ou `SMTP_USE_SSL`, conforme o provedor.
+
+Os links expiram em 30 minutos, são armazenados somente como hash e podem ser usados uma única vez. Em **produção** (`PASSWORD_RESET_SHOW_LINK=false`) a resposta da solicitação não revela se o e-mail existe.
+
+Em **desenvolvimento** (`PASSWORD_RESET_SHOW_LINK=true`) não é preciso configurar SMTP: o portal/app exibem o botão **Definir nova senha agora** na tela. Esse atalho é independente do `DEBUG` — para testar o comportamento de produção sem derrubar o login (os cookies de sessão ficam `Secure` quando `DEBUG=false`), basta pôr `PASSWORD_RESET_SHOW_LINK=false`.
 
 ---
 
@@ -202,7 +237,7 @@ flutter run --dart-define=GAMEHUB_API_URL=http://192.168.0.10:8000
 flutter build apk --release --dart-define=GAMEHUB_API_URL=http://192.168.0.10:8000
 ```
 
-O APK fica em `mobile/build/app/outputs/flutter-apk/app-release.apk`. Para publicá-lo na página `/baixar` do portal, copie o arquivo para `backend/app/static/downloads/gamehub.apk`.
+O APK fica em `mobile/build/app/outputs/flutter-apk/app-release.apk`. Para publicá-lo na página `/baixar` do portal, copie o arquivo para `backend/app/static/downloads/detonote.apk`.
 
 > O endereço da API é **embutido no APK** no momento do build. Ao mudar o IP do servidor, gere um novo APK.
 
@@ -217,6 +252,8 @@ cd backend
 .venv\Scripts\python.exe -m pytest
 ```
 
+Cada teste roda contra um **SQLite em memória**, criado e descartado a cada caso (veja [`tests/conftest.py`](backend/tests/conftest.py)). É intencional: a suíte fica rápida e não exige o Postgres ligado. O schema vem dos mesmos modelos ORM usados pelas migrações, então os testes não dependem de banco externo.
+
 ### App mobile
 
 ```powershell
@@ -224,6 +261,75 @@ cd mobile
 flutter analyze
 flutter test
 ```
+
+---
+
+## Deploy em produção (Docker)
+
+A stack de produção está em [`docker-compose.yml`](docker-compose.yml): **PostgreSQL + aplicação + Caddy**. O Caddy emite e renova o certificado HTTPS (Let's Encrypt) sozinho, então basta o domínio apontar para o servidor.
+
+### 1. Preparar o servidor
+
+- Docker e Docker Compose instalados
+- Portas **80** e **443** livres
+- Registro **DNS A** do domínio apontando para o IP do servidor
+
+### 2. Criar o `.env` de produção
+
+Na raiz do projeto (mesmo diretório do `docker-compose.yml`):
+
+```
+DOMAIN=seudominio.com
+POSTGRES_PASSWORD=<senha-forte>
+SECRET_KEY=<32+ bytes aleatorios>
+SESSION_SECRET=<32+ bytes aleatorios>
+```
+
+Gere os segredos com:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+> Este `.env` é **diferente** do `backend/.env` (usado só no desenvolvimento local) e não é versionado.
+
+### 3. Subir a stack
+
+```bash
+docker compose up -d --build
+```
+
+O container da aplicação executa `alembic upgrade head` antes de iniciar o uvicorn, então as migrações são aplicadas automaticamente a cada deploy.
+
+### 4. Criar o administrador do backoffice
+
+```bash
+docker compose exec app python -m app.seed
+```
+
+> O seed cria dados **fictícios** de demonstração. Em produção, use-o para criar o usuário admin e depois **troque a senha** (`admin@gamehub.app` / `gamehub123`) e remova os dados de exemplo pelo backoffice.
+
+### 5. Publicar o app mobile
+
+Gere o APK apontando para o domínio público e copie o arquivo para `backend/app/static/downloads/detonote.apk` — essa pasta é montada como volume, então não é preciso reconstruir a imagem:
+
+```bash
+cd mobile
+flutter build apk --release --dart-define=GAMEHUB_API_URL=https://seudominio.com
+```
+
+Com o domínio em HTTPS, o `android:usesCleartextTraffic="true"` do [AndroidManifest.xml](mobile/android/app/src/main/AndroidManifest.xml) pode ser removido.
+
+### Comandos do dia a dia
+
+| Comando | Descrição |
+| --- | --- |
+| `docker compose logs -f app` | Acompanha os logs da aplicação |
+| `docker compose up -d --build` | Atualiza a aplicação após um `git pull` |
+| `docker compose exec db pg_dump -U gamehub gamehub > backup.sql` | Backup do banco |
+| `docker compose down` | Para a stack (não apaga os dados dos volumes) |
+
+O banco fica no volume `pgdata` e os certificados em `caddy_data` — nenhum dos dois é perdido ao parar a stack.
 
 ---
 
@@ -235,13 +341,16 @@ Todas as configurações são lidas do arquivo `backend/.env` (veja [`backend/.e
 | --- | --- | --- |
 | `APP_NAME` | `DetoNOTE API` | Nome exibido na documentação da API |
 | `DEBUG` | `true` | Modo de depuração |
-| `DATABASE_URL` | `sqlite:///.../gamehub.db` | Conexão do banco (troque para PostgreSQL em produção) |
+| `DATABASE_URL` | `postgresql+psycopg://gamehub:gamehub@localhost:5432/gamehub` | Conexão do banco (PostgreSQL em dev e produção) |
 | `SECRET_KEY` | valor de dev | Chave de assinatura dos tokens JWT (mín. 32 bytes) |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `10080` | Validade do token do app (7 dias) |
 | `SESSION_SECRET` | valor de dev | Chave do cookie de sessão do portal/backoffice |
 | `CORS_ORIGINS` | `["*"]` | Origens liberadas |
+| `APP_DOWNLOAD_URL` | `/static/downloads/detonote.apk` | Link do botão "Baixar o app" na página `/baixar` |
 
 > Troque `SECRET_KEY`, `SESSION_SECRET` e a `DATABASE_URL` antes de qualquer implantação.
+>
+> No deploy conteinerizado essas variáveis são definidas no [`docker-compose.yml`](docker-compose.yml), que lê o `.env` da **raiz** do projeto. O `backend/.env` é usado apenas na execução local.
 
 ---
 

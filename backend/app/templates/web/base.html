@@ -11,8 +11,8 @@
   <meta property="og:title" content="{% block og_title %}DetoNOTE — sua biblioteca gamer{% endblock %}">
   <meta property="og:description" content="Organize seu backlog, acompanhe o progresso e encontre detonados passo a passo.">
 
-  <link rel="icon" type="image/png" sizes="32x32" href="/static/img/favicon-32.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="/static/img/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/img/favicon-32.png?v=3">
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/img/apple-touch-icon.png?v=3">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/htmx.org@2.0.4"></script>
-  <link rel="stylesheet" href="/static/css/app.css?v=3">
+  <link rel="stylesheet" href="/static/css/app.css?v=4">
   <script>
     tailwind.config = {
       theme: {
@@ -68,35 +68,59 @@
 <body class="min-h-screen bg-canvas font-sans text-fg antialiased">
 
   <header class="sticky top-0 z-40 border-b border-line/10 bg-surface/90 backdrop-blur">
-    <div class="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
-      <a href="/" class="flex items-center gap-2.5">
+    <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-5">
+      <a href="/" class="flex shrink-0 items-center gap-2.5">
         <span class="brand-mark chamfer-sm h-8 w-8 text-sm" aria-hidden="true">D</span>
-        <img src="/static/img/detonote_logo.png" alt="DetoNOTE" class="h-7 w-auto">
+        <img src="/static/img/detonote_logo.png?v=3" alt="DetoNOTE" class="h-7 w-auto">
         <span class="text-lg font-semibold tracking-tight text-fg">DetoNOTE</span>
       </a>
-      <nav class="hidden items-center gap-4 md:flex">
+
+      {# Todos os destinos ficam juntos no header (>= 1024px). #}
+      <nav class="hidden items-center gap-2.5 lg:flex xl:gap-3">
         {% for label, href in nav %}
         <a href="{{ href }}"
-           class="lbl transition {% if active == href %}text-fg{% else %}text-muted hover:text-fg{% endif %}">
+           class="lbl whitespace-nowrap transition {% if active == href %}text-fg{% else %}text-muted hover:text-fg{% endif %}">
           {{ label }}
         </a>
         {% endfor %}
         {% if player %}
           {% for label, href in player_nav %}
           <a href="{{ href }}"
-             class="lbl transition {% if active == href %}text-fg{% else %}text-muted hover:text-fg{% endif %}">
+             class="lbl whitespace-nowrap transition {% if active == href %}text-fg{% else %}text-muted hover:text-fg{% endif %}">
             {{ label }}
           </a>
           {% endfor %}
         {% endif %}
       </nav>
-      <div class="flex items-center gap-2">
+
+      <div class="flex shrink-0 items-center gap-2">
+        {# Em telas estreitas o menu garante acesso a todos os destinos. #}
+        <details class="relative lg:hidden" data-nav-menu>
+          <summary class="lbl chamfer-sm flex cursor-pointer list-none items-center gap-1.5 border border-line/15 px-3 py-2 text-fg hover:bg-overlay/5">
+            <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16"/>
+            </svg>
+            Menu
+          </summary>
+          <div class="chamfer absolute right-0 z-50 mt-2 w-60 border border-line/10 bg-surface p-2 shadow-xl">
+            {% for label, href in nav %}
+            <a href="{{ href }}"
+               class="lbl chamfer-sm block px-3 py-2.5 transition {% if active == href %}bg-overlay/10 text-fg{% else %}text-muted hover:bg-overlay/5 hover:text-fg{% endif %}">{{ label }}</a>
+            {% endfor %}
+            {% if player %}
+            <div class="my-2 border-t border-line/10"></div>
+            {% for label, href in player_nav %}
+            <a href="{{ href }}"
+               class="lbl chamfer-sm block px-3 py-2.5 transition {% if active == href %}bg-overlay/10 text-fg{% else %}text-muted hover:bg-overlay/5 hover:text-fg{% endif %}">{{ label }}</a>
+            {% endfor %}
+            {% endif %}
+          </div>
+        </details>
         {% include "_theme_toggle.html" %}
         {% if player %}
-        <a href="/minha-biblioteca" class="lbl chamfer-sm border border-line/15 px-3 py-2 text-fg hover:bg-overlay/5 md:hidden">Biblioteca</a>
         <a href="/perfil" class="chamfer-sm flex items-center gap-2 border border-line/15 px-2 py-1.5 text-xs text-fg hover:bg-overlay/5">
           <span class="brand-mark chamfer-sm h-6 w-6 text-[10px]">{{ initials(player.name) }}</span>
-          <span class="hidden sm:inline">{{ player.name.split()[0] }}</span>
+          <span class="hidden xl:inline">{{ player.name.split()[0] }}</span>
         </a>
         <form method="post" action="/sair">
           <button type="submit" class="lbl chamfer-sm border border-line/15 px-3 py-2 text-fg hover:bg-overlay/5">Sair</button>
@@ -105,7 +129,7 @@
         <a href="/admin" class="lbl chamfer-sm hidden border border-line/15 px-3 py-2 text-fg hover:bg-overlay/5 lg:block">Backoffice</a>
         <a href="/entrar" class="lbl chamfer-sm border border-line/15 px-3 py-2 text-fg hover:bg-overlay/5">Entrar</a>
         {% endif %}
-        <a href="/baixar" class="chamfer-sm bg-brand px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-onbrand transition hover:bg-brand-deep">Baixar app</a>
+        <a href="/baixar" class="chamfer-sm whitespace-nowrap bg-brand px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-onbrand transition hover:bg-brand-deep">Baixar app</a>
       </div>
     </div>
   </header>
@@ -118,31 +142,24 @@
     <div class="mx-auto flex max-w-6xl flex-col gap-4 px-5 py-8 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex items-center gap-2.5">
         <span class="brand-mark chamfer-sm h-7 w-7 text-xs" aria-hidden="true">D</span>
-        <img src="/static/img/detonote_logo.png" alt="DetoNOTE" class="h-7 w-auto">
+        <img src="/static/img/detonote_logo.png?v=3" alt="DetoNOTE" class="h-7 w-auto">
         <span class="text-sm text-muted">DetoNOTE — biblioteca gamer, backlog e detonados.</span>
-      </div>
-      <div class="flex flex-wrap items-center gap-4">
-        <a href="/" class="lbl text-muted hover:text-fg">Início</a>
-        <a href="/jogos" class="lbl text-muted hover:text-fg">Jogos</a>
-        <a href="/guias" class="lbl text-muted hover:text-fg">Detonados</a>
-        <a href="/baixar" class="lbl text-muted hover:text-fg">Baixar o app</a>
-        {% if player %}
-        <a href="/minha-biblioteca" class="lbl text-muted hover:text-fg">Minha Biblioteca</a>
-        <a href="/perfil" class="lbl text-muted hover:text-fg">Perfil</a>
-        {% else %}
-        <a href="/entrar" class="lbl text-muted hover:text-fg">Entrar</a>
-        <a href="/criar-conta" class="lbl text-muted hover:text-fg">Criar conta</a>
-        {% endif %}
-        <a href="/admin" class="lbl text-muted hover:text-fg">Backoffice</a>
-        <a href="/api/docs" target="_blank" class="lbl text-muted hover:text-fg">API</a>
       </div>
     </div>
     <div class="border-t border-line/10 px-5 py-4 text-center text-xs text-faint">
-      Dados de demonstração. Projeto em desenvolvimento — Fase Web.
+      Desenvolvido pela RPK Sistemas.
     </div>
   </footer>
 
   <script src="/static/js/theme.js?v=2" defer></script>
+  <script>
+    // Fecha o menu compacto ao clicar fora dele.
+    document.addEventListener('click', function (event) {
+      document.querySelectorAll('details[data-nav-menu][open]').forEach(function (menu) {
+        if (!menu.contains(event.target)) menu.removeAttribute('open');
+      });
+    });
+  </script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

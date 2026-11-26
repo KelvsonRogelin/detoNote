@@ -28,6 +28,9 @@ from app.models import (
     GuideType,
     Platform,
     SpoilerLevel,
+    SupportRequest,
+    SupportRequestStatus,
+    SupportRequestType,
     User,
     UserGame,
 )
@@ -40,8 +43,12 @@ router = APIRouter(prefix="/admin", include_in_schema=False)
 LOGIN_URL = "/admin/login"
 GAMES_URL = "/admin/jogos"
 PLATFORMS_URL = "/admin/plataformas"
+SUPPORT_URL = "/admin/suporte"
 MAX_COVER_BYTES = 5 * 1024 * 1024
 COVER_DIRECTORY = Path(BASE_DIR) / "app" / "static" / "img" / "games"
+
+# Jogos por pagina na listagem do backoffice.
+GAMES_PAGE_SIZE = 50
 
 
 # ---------------------------------------------------------------------------
@@ -51,6 +58,22 @@ COVER_DIRECTORY = Path(BASE_DIR) / "app" / "static" / "img" / "games"
 
 def _count(db: Session, model) -> int:
     return db.scalar(select(func.count()).select_from(model)) or 0
+
+
+def _page_numbers(current: int, total_pages: int, window: int = 7) -> list[int | None]:
+    """Numeros de pagina a exibir no paginador; None representa as reticencias."""
+    if total_pages <= window:
+        return list(range(1, total_pages + 1))
+    pages: list[int | None] = [1]
+    start = max(2, current - 1)
+    end = min(total_pages - 1, current + 1)
+    if start > 2:
+        pages.append(None)
+    pages.extend(range(start, end + 1))
+    if end < total_pages - 1:
+        pages.append(None)
+    pages.append(total_pages)
+    return pages
 
 
 def _redirect(url: str, *, flash: str | None = None, level: str = "success") -> RedirectResponse:
@@ -354,18 +377,35 @@ def games_page(
     request: Request,
     admin: CurrentAdmin,
     q: str = "",
+    page: int = 1,
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     term = _clean(q)
-    stmt = select(Game).order_by(Game.title)
+    stmt = select(Game)
     if term:
         stmt = stmt.where(func.lower(Game.title).like(f"%{term.lower()}%"))
 
-    games = db.scalars(stmt.limit(200)).all()
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    total_pages = max(1, -(-total // GAMES_PAGE_SIZE))  # divisao arredondada para cima
+    current_page = min(max(page, 1), total_pages)
+    games = db.scalars(
+        stmt.order_by(Game.title)
+        .offset((current_page - 1) * GAMES_PAGE_SIZE)
+        .limit(GAMES_PAGE_SIZE)
+    ).all()
     return templates.TemplateResponse(
         request,
         "admin/games.html",
-        {"admin": admin, "active": "games", "games": games, "q": term or ""},
+        {
+            "admin": admin,
+            "active": "games",
+            "games": games,
+            "q": term or "",
+            "total": total,
+            "page": current_page,
+            "total_pages": total_pages,
+            "page_numbers": _page_numbers(current_page, total_pages),
+        },
     )
 
 
@@ -1058,3 +1098,102 @@ def guide_section_delete(
         db.commit()
         return _redirect(f"/admin/guias/{guide_id}/editar", flash="Seção excluída.")
     return _redirect(f"/admin/guias/{guide_id}/editar", flash="Seção não encontrada.", level="error")
+
+
+# ---------------------------------------------------------------------------
+# Suporte: caixa de entrada (relatar bug / pedido de jogo)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/suporte", response_class=HTMLResponse)
+def support_page(
+    request: Request,
+    admin: CurrentAdmin,
+    q: str = "",
+    support_status: str = "",
+    support_type: str = "",
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    term = _clean(q)
+    status_value = _clean(support_status)
+    type_value = _clean(support_type)
+
+    stmt = select(SupportRequest).join(User)
+    if term:
+        like = f"%{term.lower()}%"
+        stmt = stmt.where(
+            func.lower(SupportRequest.subject).like(like)
+            | func.lower(SupportRequest.message).like(like)
+            | func.lower(User.name).like(like)
+            | func.lower(User.email).like(like)
+        )
+    if status_value:
+        try:
+            stmt = stmt.where(SupportRequest.status == SupportRequestStatus(status_value))
+        except ValueError:
+            status_value = None
+    if type_value:
+        try:
+            stmt = stmt.where(SupportRequest.type == SupportRequestType(type_value))
+        except ValueError:
+            type_value = None
+
+    requests_list = db.scalars(
+        stmt.order_by(SupportRequest.created_at.desc(), SupportRequest.id.desc()).limit(200)
+    ).all()
+    return templates.TemplateResponse(
+        request,
+        "admin/support.html",
+        {
+            "admin": admin,
+            "active": "support",
+            "requests": requests_list,
+            "q": term or "",
+            "support_statuses": list(SupportRequestStatus),
+            "support_types": list(SupportRequestType),
+            "selected_status": status_value or "",
+            "selected_type": type_value or "",
+        },
+    )
+
+
+@router.get("/suporte/{request_id}", response_class=HTMLResponse)
+def support_detail(
+    request_id: int,
+    request: Request,
+    admin: CurrentAdmin,
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    item = db.get(SupportRequest, request_id)
+    if item is None:
+        return _redirect(SUPPORT_URL, flash="Chamado não encontrado.", level="error")
+    return templates.TemplateResponse(
+        request,
+        "admin/support_detail.html",
+        {
+            "admin": admin,
+            "active": "support",
+            "item": item,
+            "support_statuses": list(SupportRequestStatus),
+        },
+    )
+
+
+@router.post("/suporte/{request_id}")
+def support_update(
+    request_id: int,
+    admin: CurrentAdmin,
+    status: str = Form(...),
+    admin_note: str = Form(""),
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    item = db.get(SupportRequest, request_id)
+    if item is None:
+        return _redirect(SUPPORT_URL, flash="Chamado não encontrado.", level="error")
+    try:
+        item.status = SupportRequestStatus(status)
+    except ValueError:
+        return _redirect(f"{SUPPORT_URL}/{request_id}", flash="Status inválido.", level="error")
+    item.admin_note = _clean(admin_note)
+    db.commit()
+    return _redirect(f"{SUPPORT_URL}/{request_id}", flash="Chamado atualizado.")

@@ -28,6 +28,9 @@ class CatalogController extends ChangeNotifier {
   bool _newReleasesOnly = false;
   String? _errorMessage;
   Timer? _debounceTimer;
+  int _page = 1;
+  bool _hasMore = false;
+  bool _loadingMore = false;
 
   CatalogStatus get status => _status;
   List<Game> get games => _games;
@@ -39,6 +42,12 @@ class CatalogController extends ChangeNotifier {
   String? get genre => _genre;
   bool get newReleasesOnly => _newReleasesOnly;
   String? get errorMessage => _errorMessage;
+
+  /// Ha uma proxima pagina a carregar (scroll infinito).
+  bool get hasMore => _hasMore;
+
+  /// Uma pagina adicional esta sendo carregada no momento.
+  bool get loadingMore => _loadingMore;
 
   /// Ha algum filtro ativo (usado para diferenciar "catalogo vazio" de
   /// "nada encontrado").
@@ -107,12 +116,40 @@ class CatalogController extends ChangeNotifier {
       );
       _games = page.items;
       _total = page.total;
+      _page = page.page;
+      _hasMore = _games.length < _total;
       _status = CatalogStatus.loaded;
     } on ApiException catch (error) {
       _errorMessage = error.message;
       _status = CatalogStatus.error;
     }
     notifyListeners();
+  }
+
+  /// Carrega a proxima pagina e acrescenta os itens a lista (scroll infinito).
+  Future<void> loadMore() async {
+    if (_loadingMore || !_hasMore || _status != CatalogStatus.loaded) return;
+    _loadingMore = true;
+    notifyListeners();
+
+    try {
+      final GamePage page = await _repository.searchGames(
+        query: _query,
+        platformId: _platformId,
+        genre: _genre,
+        newReleases: _newReleasesOnly,
+        page: _page + 1,
+      );
+      _page = page.page;
+      _total = page.total;
+      _games = <Game>[..._games, ...page.items];
+      _hasMore = _games.length < _total;
+    } on ApiException {
+      // Falha pontual: mantem a lista atual e permite tentar rolar de novo.
+    } finally {
+      _loadingMore = false;
+      notifyListeners();
+    }
   }
 
   @override

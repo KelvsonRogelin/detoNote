@@ -3,18 +3,45 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/models/catalog.dart';
+import '../../../core/models/library.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/gh_shape.dart';
 import '../../../shared/widgets/bought_toggle.dart';
+import '../../library/presentation/library_entry_sheet.dart';
 import '../../library/state/library_controller.dart';
-import '../../library/state/library_scope.dart';
 
 /// Detalhe do jogo: capa, plataformas, descricao e onde comprar (links de afiliado).
 class GameDetailScreen extends StatelessWidget {
-  const GameDetailScreen({super.key, required this.game});
+  const GameDetailScreen({
+    super.key,
+    required this.game,
+    required this.library,
+  });
 
   final Game game;
+  final LibraryController library;
+
+  Future<void> _addToLibrary(
+    BuildContext context,
+    LibraryController library,
+  ) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    try {
+      await library.add(game.id);
+      if (!context.mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('"${game.title}" adicionado à biblioteca.')),
+        );
+    } on ApiException catch (error) {
+      if (!context.mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(error.message)));
+    }
+  }
 
   /// Marcar "Comprado" esconde os links; se o jogo ainda nao esta na
   /// biblioteca, a marcacao ja entra como uma entrada nova.
@@ -59,8 +86,6 @@ class GameDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final LibraryController library = LibraryScope.of(context);
-
     return Scaffold(
       appBar: AppBar(title: Text(game.title)),
       body: SafeArea(
@@ -69,6 +94,7 @@ class GameDetailScreen extends StatelessWidget {
           builder: (BuildContext context, _) => _GameDetailBody(
             game: game,
             library: library,
+            onAddToLibrary: _addToLibrary,
             onTogglePurchased: _togglePurchased,
           ),
         ),
@@ -81,11 +107,13 @@ class _GameDetailBody extends StatelessWidget {
   const _GameDetailBody({
     required this.game,
     required this.library,
+    required this.onAddToLibrary,
     required this.onTogglePurchased,
   });
 
   final Game game;
   final LibraryController library;
+  final Future<void> Function(BuildContext, LibraryController) onAddToLibrary;
   final Future<void> Function(BuildContext, LibraryController, bool)
   onTogglePurchased;
 
@@ -106,7 +134,8 @@ class _GameDetailBody extends StatelessWidget {
         .where((Offer offer) => offer.priceCents != null)
         .map((Offer offer) => offer.id)
         .firstOrNull;
-    final bool purchased = library.entryFor(game.id)?.purchased ?? false;
+    final LibraryEntry? libraryEntry = library.entryFor(game.id);
+    final bool purchased = libraryEntry?.purchased ?? false;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
@@ -175,6 +204,32 @@ class _GameDetailBody extends StatelessWidget {
             ),
           ),
         ],
+        const SizedBox(height: 20),
+        SizedBox(
+          width: double.infinity,
+          child: library.status == LibraryStatus.loading
+              ? FilledButton.icon(
+                  onPressed: null,
+                  icon: const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  label: const Text('Carregando biblioteca...'),
+                )
+              : libraryEntry == null
+              ? FilledButton.icon(
+                  onPressed: () => onAddToLibrary(context, library),
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Adicionar à biblioteca'),
+                )
+              : FilledButton.icon(
+                  onPressed: () =>
+                      showLibraryEntrySheet(context, library, libraryEntry),
+                  icon: const Icon(Icons.library_books_outlined),
+                  label: const Text('Acessar na biblioteca'),
+                ),
+        ),
         if (offers.isNotEmpty) ...<Widget>[
           const SizedBox(height: 28),
           Row(

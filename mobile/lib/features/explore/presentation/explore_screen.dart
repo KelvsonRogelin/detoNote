@@ -29,7 +29,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     // Cria o controller na primeira vez, ja com o ApiClient compartilhado.
-    _controller ??= CatalogController(CatalogRepository(ApiScope.of(context)))..load();
+    _controller ??= CatalogController(CatalogRepository(ApiScope.of(context)))
+      ..load();
   }
 
   @override
@@ -50,7 +51,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
       await library.add(game.id);
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('"${game.title}" adicionado à biblioteca.')));
+        ..showSnackBar(
+          SnackBar(content: Text('"${game.title}" adicionado à biblioteca.')),
+        );
     } on ApiException catch (error) {
       messenger
         ..hideCurrentSnackBar()
@@ -65,7 +68,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
       context: context,
       builder: (BuildContext context) => AlertDialog(
         title: const Text('Remover da biblioteca?'),
-        content: Text('"${game.title}" sai da sua lista, com status, progresso e anotação.'),
+        content: Text(
+          '"${game.title}" sai da sua lista, com status, progresso e anotação.',
+        ),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -89,7 +94,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
       await library.remove(game.id);
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('"${game.title}" removido da biblioteca.')));
+        ..showSnackBar(
+          SnackBar(content: Text('"${game.title}" removido da biblioteca.')),
+        );
     } on ApiException catch (error) {
       messenger
         ..hideCurrentSnackBar()
@@ -279,7 +286,11 @@ class _CatalogRefinements extends StatelessWidget {
 }
 
 class _FilterChip extends StatelessWidget {
-  const _FilterChip({required this.label, required this.selected, required this.onTap});
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
 
   final String label;
   final bool selected;
@@ -301,7 +312,9 @@ class _FilterChip extends StatelessWidget {
       backgroundColor: AppColors.surface,
       selectedColor: AppColors.brand,
       side: BorderSide(color: selected ? AppColors.brand : AppColors.border),
-      shape: GhShapes.small(border: selected ? AppColors.brand : AppColors.border),
+      shape: GhShapes.small(
+        border: selected ? AppColors.brand : AppColors.border,
+      ),
     );
   }
 }
@@ -355,7 +368,9 @@ class _CatalogBody extends StatelessWidget {
             children: <Widget>[
               EmptyState(
                 icon: Icons.search_off_outlined,
-                title: controller.hasFilter ? 'Nenhum jogo encontrado' : 'Catálogo vazio',
+                title: controller.hasFilter
+                    ? 'Nenhum jogo encontrado'
+                    : 'Catálogo vazio',
                 message: controller.hasFilter
                     ? 'Tente outro termo ou remova os filtros.'
                     : 'Os jogos publicados no backoffice aparecem aqui.',
@@ -390,34 +405,62 @@ class _GameList extends StatelessWidget {
   Widget build(BuildContext context) {
     final int count = controller.total;
     final int shown = controller.games.length;
+    final bool showFooter = controller.hasMore || controller.loadingMore;
 
     return RefreshIndicator(
       onRefresh: controller.retry,
-      child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-        itemCount: shown + 1,
-        separatorBuilder: (_, _) => const SizedBox(height: 10),
-        itemBuilder: (BuildContext context, int index) {
-          if (index == 0) {
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 2),
-              child: Text(
-                count == 1 ? '1 jogo' : '$count jogos',
-                style: GhFonts.labelStyle(color: AppColors.textMuted, size: 10),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (ScrollNotification notification) {
+          // Perto do fim da lista, busca a proxima pagina.
+          if (notification.metrics.extentAfter < 400) {
+            controller.loadMore();
+          }
+          return false;
+        },
+        child: ListView.separated(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          itemCount: shown + 1 + (showFooter ? 1 : 0),
+          separatorBuilder: (_, _) => const SizedBox(height: 10),
+          itemBuilder: (BuildContext context, int index) {
+            if (index == 0) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Text(
+                  count == 1 ? '1 jogo' : '$count jogos',
+                  style: GhFonts.labelStyle(
+                    color: AppColors.textMuted,
+                    size: 10,
+                  ),
+                ),
+              );
+            }
+            if (index > shown) {
+              return const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(
+                  child: SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
+              );
+            }
+            final Game game = controller.games[index - 1];
+            return GameCard(
+              game: game,
+              isInLibrary: library.containsGame(game.id),
+              onAdd: () => onAdd(game),
+              onRemove: () => onRemove(game),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      GameDetailScreen(game: game, library: library),
+                ),
               ),
             );
-          }
-          final Game game = controller.games[index - 1];
-          return GameCard(
-            game: game,
-            isInLibrary: library.containsGame(game.id),
-            onAdd: () => onAdd(game),
-            onRemove: () => onRemove(game),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => GameDetailScreen(game: game)),
-            ),
-          );
-        },
+          },
+        ),
       ),
     );
   }

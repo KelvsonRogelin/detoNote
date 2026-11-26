@@ -1,0 +1,47 @@
+{% extends "web/base.html" %}
+{% block title %}Doações — DetoNOTE{% endblock %}
+{% block description %}Apoie o DetoNOTE com uma doação pelo LivePix. Leia o QR Code com o celular ou use o link direto.{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-5xl px-5 pt-14 sm:pt-20">
+  <div class="text-center">
+    <h1 class="text-4xl font-bold tracking-tight text-fg sm:text-5xl">Apoie o DetoNOTE</h1>
+    <p class="mx-auto mt-4 max-w-xl text-base text-muted">
+      O DetoNOTE é feito de forma independente. Se ele te ajuda a organizar o backlog
+      e zerar mais jogos, uma doação pelo LivePix mantém o projeto de pé.
+    </p>
+  </div>
+
+  <div class="mx-auto mt-12 max-w-xl">
+    <div class="chamfer border border-line/5 bg-surface p-6 text-center sm:p-8">
+      <h2 class="text-base font-semibold text-fg">Doe pelo celular</h2>
+      <p class="mt-1 text-sm text-muted">
+        Abra a câmera do seu celular e aponte para o código abaixo.
+      </p>
+
+      <div class="mt-6 flex justify-center">
+        <div class="chamfer bg-white p-4">
+          <div class="h-56 w-56">
+            {{ qr_svg|safe }}
+          </div>
+        </div>
+      </div>
+
+      <a href="{{ donation_url }}" target="_blank" rel="noopener noreferrer"
+         class="chamfer-sm mt-6 inline-flex w-full items-center justify-center gap-2 bg-brand px-6 py-3.5 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
+        <svg viewBox="0 0 24 24" fill="none" class="h-5 w-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>
+        </svg>
+        Doar pelo LivePix
+      </a>
+    </div>
+  </div>
+
+  <div class="chamfer mt-10 border border-line/5 bg-surface/40 p-6 text-center">
+    <p class="text-sm text-muted">
+      Obrigado por apoiar o projeto. Você também pode
+      <a href="/suporte" class="font-medium text-brandink hover:underline">enviar sugestões ou relatar problemas</a>.
+    </p>
+  </div>
+</section>
+{% endblock %}
