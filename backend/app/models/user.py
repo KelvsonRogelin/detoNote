@@ -29,6 +29,13 @@ class User(Base):
     # Necessario para o backoffice: apenas administradores publicam guias oficiais.
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
 
+    # Marca quando o jogador concluiu o onboarding. `None` indica que ele ainda
+    # nao viu o tutorial: e o gatilho para exibi-lo no primeiro acesso (app/web).
+    # Fica na conta para nao repetir o onboarding em cada dispositivo.
+    onboarding_seen_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     library: Mapped[list["UserGame"]] = relationship(

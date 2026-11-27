@@ -8,6 +8,7 @@ import '../../../core/theme/theme_controller.dart';
 import '../../../shared/widgets/gh_text_field.dart';
 import '../../auth/state/auth_controller.dart';
 import '../../auth/state/auth_scope.dart';
+import '../../onboarding/presentation/onboarding_screen.dart';
 import '../../support/presentation/support_screen.dart';
 
 /// Aba "Perfil": dados do usuario, preferencia de tema e saida da conta.
@@ -33,6 +34,8 @@ class ProfileScreen extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           _ChangePasswordTile(auth: auth),
+          const SizedBox(height: 24),
+          const _TutorialSection(),
           const SizedBox(height: 24),
           const _ThemeSelector(),
           const SizedBox(height: 24),
@@ -603,6 +606,36 @@ class _InfoTile extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Atalho para rever o tutorial de primeiro acesso a qualquer momento.
+class _TutorialSection extends StatelessWidget {
+  const _TutorialSection();
+
+  void _open(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => OnboardingScreen(onClose: () => Navigator.of(context).pop()),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text('COMO USAR', style: GhFonts.labelStyle(color: AppColors.textMuted)),
+        const SizedBox(height: 8),
+        _ProfileActionTile(
+          icon: Icons.slideshow_outlined,
+          title: 'Ver tutorial novamente',
+          subtitle: 'Reveja o passo a passo das funcionalidades',
+          onTap: () => _open(context),
+        ),
+      ],
     );
   }
 }

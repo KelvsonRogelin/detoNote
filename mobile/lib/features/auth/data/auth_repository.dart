@@ -83,6 +83,11 @@ class AuthRepository {
     await _api.delete('/auth/me');
   }
 
+  /// Marca o onboarding como concluido na conta (sincroniza web + app).
+  Future<void> markOnboardingSeen() async {
+    await _api.post('/auth/onboarding');
+  }
+
   AuthSession _toSession(Map<String, dynamic> json) {
     return AuthSession(
       accessToken: json['access_token'] as String,

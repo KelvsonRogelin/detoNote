@@ -14,7 +14,25 @@ import '../../library/state/library_controller.dart';
 import '../../library/state/library_scope.dart';
 import '../../profile/presentation/profile_screen.dart';
 
-/// Estrutura principal do app autenticado: barra inferior com 7 abas.
+const List<_ShellDestination> _destinations = <_ShellDestination>[
+  _ShellDestination(Icons.home_outlined, Icons.home, 'Início'),
+  _ShellDestination(Icons.explore_outlined, Icons.explore, 'Catálogo'),
+  _ShellDestination(
+    Icons.videogame_asset_outlined,
+    Icons.videogame_asset,
+    'Biblioteca',
+  ),
+  _ShellDestination(Icons.menu_book_outlined, Icons.menu_book, 'Guias'),
+  _ShellDestination(
+    Icons.emoji_events_outlined,
+    Icons.emoji_events,
+    'Desafios',
+  ),
+  _ShellDestination(Icons.favorite_border, Icons.favorite, 'Doações'),
+  _ShellDestination(Icons.person_outline, Icons.person, 'Perfil'),
+];
+
+/// Estrutura principal do app autenticado: um menu compacto na barra inferior.
 ///
 /// As telas sao mantidas vivas via [IndexedStack] para preservar o estado
 /// (rolagem, filtros) ao alternar entre abas.
@@ -64,54 +82,73 @@ class _HomeShellState extends State<HomeShell> {
 
   void _selectTab(int index) => setState(() => _index = index);
 
+  Future<void> _openNavigationMenu() {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Text(
+                  'Navegar para',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              for (int i = 0; i < _destinations.length; i++)
+                ListTile(
+                  leading: Icon(
+                    _index == i
+                        ? _destinations[i].selectedIcon
+                        : _destinations[i].icon,
+                  ),
+                  title: Text(_destinations[i].label),
+                  selected: _index == i,
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _selectTab(i);
+                  },
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return LibraryScope(
       controller: _library!,
       child: Scaffold(
         body: IndexedStack(index: _index, children: _screens),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: _selectTab,
-          destinations: const <NavigationDestination>[
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home),
-              label: 'Início',
+        bottomNavigationBar: BottomAppBar(
+          height: 64,
+          padding: EdgeInsets.zero,
+          child: Center(
+            child: IconButton(
+              tooltip: 'Abrir menu de navegação',
+              onPressed: _openNavigationMenu,
+              icon: const Icon(Icons.menu_rounded),
             ),
-            NavigationDestination(
-              icon: Icon(Icons.explore_outlined),
-              selectedIcon: Icon(Icons.explore),
-              label: 'Catálogo',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.videogame_asset_outlined),
-              selectedIcon: Icon(Icons.videogame_asset),
-              label: 'Biblioteca',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.menu_book_outlined),
-              selectedIcon: Icon(Icons.menu_book),
-              label: 'Guias',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.emoji_events_outlined),
-              selectedIcon: Icon(Icons.emoji_events),
-              label: 'Desafios',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.favorite_border),
-              selectedIcon: Icon(Icons.favorite),
-              label: 'Doações',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline),
-              selectedIcon: Icon(Icons.person),
-              label: 'Perfil',
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
+}
+
+class _ShellDestination {
+  const _ShellDestination(this.icon, this.selectedIcon, this.label);
+
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
 }

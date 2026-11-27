@@ -23,7 +23,7 @@
   <div class="chamfer-sm mt-6 border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">{{ error }}</div>
   {% endif %}
 
-  <form method="post" action="/entrar" class="mt-6 space-y-4">
+  <form method="post" action="/entrar" class="mt-6 space-y-4" id="login-form">
     <input type="hidden" name="next" value="{{ next or '' }}">
     <div>
       <label for="email" class="lbl text-muted">E-mail</label>
@@ -35,9 +35,14 @@
       <input id="password" type="password" name="password" required autocomplete="current-password"
              class="chamfer-sm mt-1.5 w-full border border-line/10 bg-surface px-4 py-2.5 text-sm text-fg placeholder:text-faint focus:border-brand focus:outline-none">
     </div>
-    <p class="-mt-2 text-right text-sm">
+    <div class="flex items-center justify-between gap-3 -mt-2">
+      <label class="flex cursor-pointer select-none items-center gap-2 text-sm text-muted">
+        <input id="remember" type="checkbox" name="remember" value="1"
+               class="h-4 w-4 rounded border-line/30 bg-surface text-brand focus:ring-brand focus:ring-offset-0">
+        Lembrar-me
+      </label>
       <a href="/esqueci-senha" class="font-medium text-brandink hover:underline">Esqueci minha senha</a>
-    </p>
+    </div>
     <button type="submit" class="chamfer-sm w-full bg-brand px-5 py-2.5 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
       Entrar
     </button>
@@ -48,4 +53,41 @@
     <a href="/criar-conta{% if next %}?next={{ next }}{% endif %}" class="font-medium text-brandink hover:underline">Criar conta</a>
   </p>
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var KEY = 'detonote.remember';
+  var form = document.getElementById('login-form');
+  var email = document.getElementById('email');
+  var password = document.getElementById('password');
+  var remember = document.getElementById('remember');
+  if (!form) return;
+
+  // Restaura as credenciais salvas ao abrir a pagina.
+  try {
+    var saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (saved && saved.email) {
+      email.value = saved.email;
+      if (saved.password) password.value = saved.password;
+      remember.checked = true;
+    }
+  } catch (e) { /* localStorage indisponivel: segue com o formulario em branco. */ }
+
+  // Ao enviar: salva ou limpa as credenciais conforme o checkbox.
+  form.addEventListener('submit', function () {
+    try {
+      if (remember.checked) {
+        localStorage.setItem(KEY, JSON.stringify({
+          email: email.value,
+          password: password.value
+        }));
+      } else {
+        localStorage.removeItem(KEY);
+      }
+    } catch (e) { /* ignora falhas de escrita. */ }
+  });
+})();
+</script>
 {% endblock %}

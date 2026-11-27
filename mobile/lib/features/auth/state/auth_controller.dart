@@ -45,6 +45,10 @@ class AuthController extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   bool get busy => _busy;
 
+  /// `true` quando ha sessao ativa de um usuario novo (tutorial pendente).
+  bool get needsOnboarding =>
+      _status == AuthStatus.authenticated && (_user?.needsOnboarding ?? false);
+
   /// Le o token salvo e valida com a API ao abrir o app.
   Future<void> bootstrap() async {
     final String? token = await _storage.readToken();
@@ -81,6 +85,21 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> logout() => _clearSession();
+
+  /// Marca o onboarding como visto e atualiza o usuario local.
+  ///
+  /// Chama a API apenas quando o tutorial ainda esta pendente; falhas de rede
+  /// nao bloqueiam o app (o jogador pode rever depois pelo Perfil).
+  Future<void> completeOnboarding() async {
+    if (_user == null || !_user!.needsOnboarding) return;
+    try {
+      await _repository.markOnboardingSeen();
+      _user = await _repository.currentUser();
+    } on ApiException {
+      // Sem conexao: libera o acesso e mantem a sessao atual.
+    }
+    notifyListeners();
+  }
 
   /// Solicita a redefinicao de senha; devolve o erro apenas se a API falhar.
   ///

@@ -411,3 +411,37 @@ def test_password_reset_request_hides_link_when_show_link_disabled(
 
     assert response.status_code == 200
     assert response.json()["reset_path"] is None
+
+
+# ---------------------------------------------------------------------------
+# Marcador de onboarding (na conta, compartilhado entre web e app)
+# ---------------------------------------------------------------------------
+
+
+def test_new_account_starts_without_onboarding_marker(client: TestClient) -> None:
+    body = _register(client).json()
+
+    assert body["user"]["onboarding_seen_at"] is None
+
+
+def test_mark_onboarding_requires_token(client: TestClient) -> None:
+    response = client.post("/api/v1/auth/onboarding")
+
+    assert response.status_code == 401
+
+
+def test_mark_onboarding_records_timestamp_and_is_idempotent(client: TestClient) -> None:
+    token = _register(client).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    first = client.post("/api/v1/auth/onboarding", headers=headers)
+    assert first.status_code == 204
+    assert first.content == b""
+
+    seen = client.get("/api/v1/auth/me", headers=headers).json()["onboarding_seen_at"]
+    assert seen is not None
+
+    # A segunda chamada nao reescreve a data original (idempotente).
+    assert client.post("/api/v1/auth/onboarding", headers=headers).status_code == 204
+    repeated = client.get("/api/v1/auth/me", headers=headers).json()["onboarding_seen_at"]
+    assert repeated == seen

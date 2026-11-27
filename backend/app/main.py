@@ -12,7 +12,7 @@ from app.admin.deps import AdminAuthRequired
 from app.admin.routes import router as admin_router
 from app.api.v1.router import api_router
 from app.core.config import BASE_DIR, settings
-from app.web.deps import PlayerAuthRequired
+from app.web.deps import OnboardingRequired, PlayerAuthRequired
 from app.web.routes import router as web_router
 
 DESCRIPTION = """
@@ -64,6 +64,11 @@ def create_app() -> FastAPI:
         if request.url.query:
             target = f"{target}?{request.url.query}"
         return RedirectResponse(url=f"/entrar?next={quote(target, safe='')}", status_code=303)
+
+    @app.exception_handler(OnboardingRequired)
+    async def _redirect_to_onboarding(_: Request, __: OnboardingRequired) -> RedirectResponse:
+        # Jogador novo: leva para o tutorial antes de qualquer pagina autenticada.
+        return RedirectResponse(url="/bem-vindo", status_code=303)
 
     return app
 

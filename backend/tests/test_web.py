@@ -9,7 +9,7 @@ W6: Desafios e check-in diario (paridade com o app mobile).
 W7: Doacoes (LivePix) - QR Code, link e widget.
 """
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -552,8 +552,20 @@ def _add_user(
     name: str = "Ana Jogadora",
     email: str = "ana@example.com",
     password: str = PASSWORD,
+    onboarded: bool = True,
 ) -> User:
-    user = User(name=name, email=email, password_hash=hash_password(password))
+    """Cria um jogador de teste.
+
+    Por padrao ja marcamos o onboarding como visto, para os testes tratarem o
+    jogador como conta recorrente. Passe `onboarded=False` para simular um
+    usuario novo (que deve receber o tutorial no primeiro acesso).
+    """
+    user = User(
+        name=name,
+        email=email,
+        password_hash=hash_password(password),
+        onboarding_seen_at=datetime.now(UTC) if onboarded else None,
+    )
     db.add(user)
     db.commit()
     db.refresh(user)
@@ -658,10 +670,13 @@ def test_register_creates_user_and_starts_session(
     )
 
     assert response.status_code == 303
-    assert response.headers["location"] == "/minha-biblioteca"
+    # Conta recem-criada e um usuario novo: vai para o tutorial, guardando o
+    # destino original para retomar depois de concluir.
+    assert response.headers["location"] == "/bem-vindo?next=/minha-biblioteca"
 
     user = db_session.scalar(select(User).where(User.email == "ana@example.com"))
     assert user is not None
+    assert user.onboarding_seen_at is None
     # O cadastro ja inicia a sessao: o perfil fica acessivel.
     assert client.get("/perfil").status_code == 200
 
@@ -1533,3 +1548,117 @@ def test_donations_page_visible_in_nav(client: TestClient) -> None:
     assert response.text.count('href="/doacoes"') == 2
     assert "/doacoes" in response.text
     assert "Doações" in response.text
+
+
+# ---------------------------------------------------------------------------
+# W8 - Onboarding (tutorial do primeiro acesso, disponivel no Perfil)
+# ---------------------------------------------------------------------------
+
+
+def test_first_login_redirects_new_player_to_onboarding(
+    client: TestClient, db_session: Session
+) -> None:
+    _add_user(db_session, onboarded=False)
+
+    response = _login(client)
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/bem-vindo?next=/minha-biblioteca"
+
+
+def test_new_player_keeps_destination_in_onboarding_link(
+    client: TestClient, db_session: Session
+) -> None:
+    _add_user(db_session, onboarded=False)
+
+    response = client.post(
+        "/entrar",
+        data={"email": "ana@example.com", "password": PASSWORD, "next": "/jogos"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/bem-vindo?next=/jogos"
+
+
+def test_recurring_login_skips_onboarding(client: TestClient, db_session: Session) -> None:
+    _add_user(db_session)
+
+    response = _login(client)
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/minha-biblioteca"
+
+
+def test_onboarding_page_renders_all_steps(client: TestClient, db_session: Session) -> None:
+    _add_user(db_session, onboarded=False)
+    _login(client)
+
+    response = client.get("/bem-vindo")
+
+    assert response.status_code == 200
+    assert "Bem-vindo ao DetoNOTE" in response.text
+    assert "Coloque um jogo na biblioteca" in response.text
+    assert "Mude o status de um jogo" in response.text
+    assert "Compre pelo nosso link" in response.text
+    assert "Como funciona o desafio" in response.text
+    assert "<svg" in response.text
+
+
+def test_onboarding_requires_login(client: TestClient) -> None:
+    response = client.get("/bem-vindo", follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("/entrar?next=")
+
+
+def test_onboarding_complete_marks_seen_and_redirects(
+    client: TestClient, db_session: Session
+) -> None:
+    user = _add_user(db_session, onboarded=False)
+    _login(client)
+
+    response = client.post(
+        "/bem-vindo/concluir",
+        data={"next": "/jogos", "action": "start"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/jogos"
+    db_session.refresh(user)
+    assert user.onboarding_seen_at is not None
+
+    # Depois de concluir, o próximo login não repete o tutorial.
+    client.post("/sair", follow_redirects=False)
+    assert _login(client).headers["location"] == "/minha-biblioteca"
+
+
+def test_onboarding_skip_marks_seen_and_goes_home(
+    client: TestClient, db_session: Session
+) -> None:
+    user = _add_user(db_session, onboarded=False)
+    _login(client)
+
+    response = client.post(
+        "/bem-vindo/concluir",
+        data={"next": "/jogos", "action": "skip"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    # "Pular" leva ao início, mas ainda registra que o tutorial foi visto.
+    assert response.headers["location"] == "/"
+    db_session.refresh(user)
+    assert user.onboarding_seen_at is not None
+
+
+def test_profile_offers_to_replay_onboarding(client: TestClient, db_session: Session) -> None:
+    _add_user(db_session)
+    _login(client)
+
+    response = client.get("/perfil")
+
+    assert response.status_code == 200
+    assert 'href="/bem-vindo"' in response.text
+    assert "Ver tutorial novamente" in response.text

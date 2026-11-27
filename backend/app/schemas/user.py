@@ -48,6 +48,9 @@ class UserRead(BaseModel):
     name: str
     email: EmailStr
     avatar_url: str | None = None
+    # `None` significa que o jogador ainda nao concluiu o onboarding: o app e o
+    # portal usam isso para exibir o tutorial apenas no primeiro acesso.
+    onboarding_seen_at: datetime | None = None
     created_at: datetime
 
 

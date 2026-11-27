@@ -3,6 +3,8 @@
 Autorizacao: cada usuario so acessa os proprios dados.
 """
 
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
@@ -86,6 +88,24 @@ def login_oauth2(db: DbSession, form: OAuth2PasswordRequestForm = Depends()) -> 
 @router.get("/me", response_model=UserRead, summary="Perfil do usuário autenticado")
 def me(current_user: CurrentUser) -> User:
     return current_user
+
+
+@router.post(
+    "/onboarding",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Marcar o onboarding como concluído na conta",
+)
+def complete_onboarding(current_user: CurrentUser, db: DbSession) -> Response:
+    """Registra na conta que o tutorial foi visto.
+
+    Fica no servidor para o onboarding nao reaparecer em outro dispositivo
+    (web/app) nem a cada nova instalacao do app. Idempotente: manter a data
+    original quando ja foi concluido antes deixa o historico coerente.
+    """
+    if current_user.onboarding_seen_at is None:
+        current_user.onboarding_seen_at = datetime.now(timezone.utc)
+        db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(

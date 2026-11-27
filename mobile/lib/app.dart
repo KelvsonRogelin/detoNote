@@ -10,6 +10,7 @@ import 'features/auth/data/auth_repository.dart';
 import 'features/auth/presentation/login_screen.dart';
 import 'features/auth/state/auth_controller.dart';
 import 'features/auth/state/auth_scope.dart';
+import 'features/onboarding/presentation/onboarding_screen.dart';
 import 'features/shell/presentation/home_shell.dart';
 import 'shared/widgets/detonote_mark.dart';
 
@@ -119,6 +120,9 @@ class _AuthGate extends StatelessWidget {
       case AuthStatus.checking:
         return const _SplashScreen();
       case AuthStatus.authenticated:
+        // Usuario novo (tutorial ainda nao visto) cai no onboarding antes do
+        // shell; quem ja concluiu (web ou app) vai direto para o app.
+        if (auth.needsOnboarding) return const OnboardingScreen();
         return const HomeShell();
       case AuthStatus.unauthenticated:
         return const LoginScreen();

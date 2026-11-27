@@ -14,7 +14,7 @@ mobile, entao a conta e os dados (biblioteca, detonados) sao os mesmos.
 import re
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import qrcode
 import qrcode.image.svg
@@ -102,6 +102,7 @@ LIBRARY_URL = "/minha-biblioteca"
 CHALLENGE_URL = "/desafios"
 SUPPORT_URL = "/suporte"
 DONATION_URL = "/doacoes"
+ONBOARDING_URL = "/bem-vindo"
 PLAYER_COOKIE_MAX_AGE = 60 * 60 * 24 * 30  # 30 dias
 
 STEPS = (
@@ -239,6 +240,20 @@ def _set_player_cookie(response: RedirectResponse, user_id: int) -> None:
     )
 
 
+def _player_redirect(user: User, next: str) -> RedirectResponse:
+    """Redireciona o jogador recem logado para o destino pedido.
+
+    No primeiro acesso (onboarding ainda nao visto) manda para o tutorial,
+    guardando o destino original para retomar depois de concluir ou pular.
+    """
+    target = _safe_next(next)
+    if user.onboarding_seen_at is None:
+        target = f"{ONBOARDING_URL}?next={quote(target)}"
+    response = RedirectResponse(url=target, status_code=303)
+    _set_player_cookie(response, user.id)
+    return response
+
+
 def _published_guides(db: Session, *, game_id: int | None = None, term: str = "") -> list[Guide]:
     stmt = select(Guide).join(Game).where(Guide.status == GuideStatus.PUBLISHED)
     if game_id is not None:
@@ -268,6 +283,10 @@ def _qr_svg(data: str) -> str:
 def landing(
     request: Request, player: OptionalPlayer, db: Session = Depends(get_db)
 ) -> HTMLResponse:
+    # Jogador novo que ja esta logado: leva para o onboarding (a dependencia
+    # CurrentPlayer so cobre as paginas autenticadas, a landing e publica).
+    if player is not None and player.onboarding_seen_at is None:
+        return RedirectResponse(url=ONBOARDING_URL, status_code=303)
     if player is not None:
         status_counts = dict(
             db.execute(
@@ -720,9 +739,7 @@ def login_submit(
             status_code=401,
         )
 
-    response = RedirectResponse(url=_safe_next(next), status_code=303)
-    _set_player_cookie(response, user.id)
-    return response
+    return _player_redirect(user, next)
 
 
 @router.get("/criar-conta", response_class=HTMLResponse)
@@ -781,9 +798,7 @@ def register_submit(
     db.commit()
     db.refresh(user)
 
-    response = RedirectResponse(url=_safe_next(next), status_code=303)
-    _set_player_cookie(response, user.id)
-    return response
+    return _player_redirect(user, next)
 
 
 @router.post("/sair")
@@ -809,6 +824,45 @@ def profile(request: Request, player: CurrentPlayer, db: Session = Depends(get_d
         "web/profile.html",
         _context(request, active="/perfil", player=player, counts=_profile_counts(db, player)),
     )
+
+
+# ---------------------------------------------------------------------------
+# Onboarding: tutorial do primeiro acesso (tambem acessivel pelo Perfil)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/bem-vindo", response_class=HTMLResponse)
+def onboarding(request: Request, player: CurrentPlayer, next: str = "") -> HTMLResponse:
+    """Passo a passo exibido no primeiro acesso e disponivel para rever."""
+    return templates.TemplateResponse(
+        request,
+        "web/onboarding.html",
+        _context(
+            request,
+            active="/perfil",
+            player=player,
+            next=_safe_next(next) if next else LIBRARY_URL,
+        ),
+    )
+
+
+@router.post("/bem-vindo/concluir")
+def onboarding_complete(
+    player: CurrentPlayer,
+    next: str = Form(""),
+    action: str = Form("start"),
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    """Marca o onboarding como visto na conta e leva o jogador ao destino.
+
+    `action=skip` (botao "Pular") devolve o jogador para o inicio; nos demais
+    casos ele segue para o destino original (biblioteca por padrao).
+    """
+    if player.onboarding_seen_at is None:
+        player.onboarding_seen_at = datetime.now(timezone.utc)
+        db.commit()
+    target = "/" if action == "skip" else _safe_next(next)
+    return RedirectResponse(url=target, status_code=303)
 
 
 @router.post("/perfil/senha", response_class=HTMLResponse)

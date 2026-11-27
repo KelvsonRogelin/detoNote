@@ -1,0 +1,278 @@
+{% extends "web/base.html" %}
+{% block title %}Como usar o DetoNOTE{% endblock %}
+{% block description %}Tutorial rápido do DetoNOTE: biblioteca, status dos jogos, ofertas que ajudam o site, desafios e suporte.{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-3xl px-5 pt-12 sm:pt-16" data-onboarding>
+  <div class="text-center">
+    <p class="lbl text-faint">Tutorial rápido</p>
+    <h1 class="mt-2 text-3xl font-bold tracking-tight text-fg sm:text-4xl">Bem-vindo ao DetoNOTE</h1>
+    <p class="mx-auto mt-3 max-w-xl text-sm text-muted">
+      Em poucos passos você entende como o site e o app funcionam. A mesma conta serve para os dois,
+      então tudo o que você fazer aqui aparece também no celular.
+    </p>
+  </div>
+
+  {# Passo atual + trilha de progresso. #}
+  <div class="mt-8 flex items-center gap-4">
+    <div class="flex flex-1 gap-1.5" aria-hidden="true">
+      {% for _ in range(7) %}
+      <span data-dot class="h-1.5 flex-1 bg-overlay/20"></span>
+      {% endfor %}
+    </div>
+    <span data-step-label class="lbl whitespace-nowrap text-faint">Passo 1 de 7</span>
+  </div>
+
+  {# 1. Visão geral #}
+  <div data-step class="chamfer mt-6 border border-line/5 bg-surface p-6 sm:p-8">
+    <span class="chamfer-sm grid h-12 w-12 place-items-center bg-gradient-to-br from-brand to-brand-deep text-onbrand">
+      <svg viewBox="0 0 24 24" fill="none" class="h-6 w-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 2c3 3 4 7 4 10l-4 4-4-4c0-3 1-7 4-10z"/><circle cx="12" cy="9" r="1.6"/>
+        <path d="M5 15l-2 5 5-2M19 15l2 5-5-2"/>
+      </svg>
+    </span>
+    <h2 class="mt-5 text-xl font-semibold text-fg">O que é o DetoNOTE</h2>
+    <p class="mt-2 text-sm leading-relaxed text-muted">
+      O DetoNOTE é a sua central para organizar o que você joga: monte uma biblioteca com os jogos que
+      quer, marque o progresso, encontre detonados passo a passo e tope desafios de tempo de jogo.
+    </p>
+    <p class="mt-3 text-sm text-muted">Aqui você pode:</p>
+    <ul class="mt-3 grid gap-2 sm:grid-cols-2">
+      {% for item in ["Montar sua biblioteca de jogos", "Atualizar o status e o progresso", "Encontrar onde comprar mais barato", "Seguir detonados passo a passo", "Criar desafios e fazer check-in", "Falar com o suporte"] %}
+      <li class="chamfer-sm flex items-start gap-2 border border-line/10 bg-canvas p-3 text-sm text-fg">
+        <span class="mt-1.5 h-1.5 w-1.5 shrink-0 bg-brand"></span>{{ item }}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  {# 2. Conta #}
+  <div data-step class="chamfer mt-6 hidden border border-line/5 bg-surface p-6 sm:p-8">
+    <span class="chamfer-sm grid h-12 w-12 place-items-center bg-gradient-to-br from-brand to-brand-deep text-onbrand">
+      <svg viewBox="0 0 24 24" fill="none" class="h-6 w-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M18 8v6M15 11h6"/>
+      </svg>
+    </span>
+    <h2 class="mt-5 text-xl font-semibold text-fg">Sua conta</h2>
+    <p class="mt-2 text-sm leading-relaxed text-muted">
+      Você já entrou com a sua conta, mas vale lembrar: o cadastro é feito com nome, e-mail e uma senha
+      de 8 caracteres ou mais. A mesma conta funciona no site e no app.
+    </p>
+    <div class="chamfer-sm mt-4 flex items-center gap-3 border border-line/10 bg-canvas p-4">
+      <span class="brand-mark chamfer-sm h-10 w-10 text-sm">{{ initials(player.name) }}</span>
+      <div class="min-w-0">
+        <p class="truncate text-sm font-semibold text-fg">{{ player.name }}</p>
+        <p class="truncate text-xs text-muted">Sua biblioteca acompanha você em qualquer dispositivo.</p>
+      </div>
+    </div>
+    <p class="mt-3 text-xs text-faint">
+      Você pode alterar a senha, rever este tutorial e excluir a conta quando quiser, tudo na página
+      <span class="text-muted">Minha conta</span>.
+    </p>
+  </div>
+
+  {# 3. Biblioteca #}
+  <div data-step class="chamfer mt-6 hidden border border-line/5 bg-surface p-6 sm:p-8">
+    <span class="chamfer-sm grid h-12 w-12 place-items-center bg-gradient-to-br from-brand to-brand-deep text-onbrand">
+      <svg viewBox="0 0 24 24" fill="none" class="h-6 w-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="4" y="4" width="6" height="16"/><rect x="10.5" y="4" width="6" height="16"/>
+        <path d="M17 5l3.5 1-3 14-3.5-1z"/>
+      </svg>
+    </span>
+    <h2 class="mt-5 text-xl font-semibold text-fg">Coloque um jogo na biblioteca</h2>
+    <p class="mt-2 text-sm leading-relaxed text-muted">
+      Abra <span class="text-muted">Jogos</span>, escolha um título e toque em
+      <span class="text-muted">Adicionar à biblioteca</span>. Ele passa a aparecer em
+      <span class="text-muted">Biblioteca</span> no menu, onde você organiza tudo.
+    </p>
+    <div class="chamfer-sm mt-4 flex items-center gap-3 border border-line/10 bg-canvas p-4">
+      <span class="h-12 w-9 shrink-0 bg-overlay/15"></span>
+      <div class="min-w-0 flex-1">
+        <p class="truncate text-sm font-semibold text-fg">Hollow Knight</p>
+        <div class="mt-2 flex gap-1">
+          <span class="h-1.5 flex-1 bg-brand"></span><span class="h-1.5 flex-1 bg-brand"></span>
+          <span class="h-1.5 flex-1 bg-overlay/15"></span><span class="h-1.5 flex-1 bg-overlay/15"></span>
+        </div>
+      </div>
+      <span class="chamfer-sm shrink-0 border border-line/10 bg-overlay/5 px-2.5 py-1 text-[11px] text-muted">Jogando</span>
+    </div>
+  </div>
+
+  {# 4. Status e progresso #}
+  <div data-step class="chamfer mt-6 hidden border border-line/5 bg-surface p-6 sm:p-8">
+    <span class="chamfer-sm grid h-12 w-12 place-items-center bg-gradient-to-br from-brand to-brand-deep text-onbrand">
+      <svg viewBox="0 0 24 24" fill="none" class="h-6 w-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 7h8M18 7h2M4 12h4M12 12h8M4 17h12"/>
+        <circle cx="15" cy="7" r="2.2"/><circle cx="9.5" cy="12" r="2.2"/><circle cx="18.5" cy="17" r="2.2"/>
+      </svg>
+    </span>
+    <h2 class="mt-5 text-xl font-semibold text-fg">Mude o status de um jogo</h2>
+    <p class="mt-2 text-sm leading-relaxed text-muted">
+      Dentro da biblioteca, toque em um jogo para escolher o <span class="text-muted">status</span> e o
+      <span class="text-muted">progresso</span>. Assim você sabe exatamente o que está jogando e o que
+      ainda quer começar.
+    </p>
+    <div class="mt-4 flex flex-wrap gap-2">
+      {% for status in ["Quero jogar", "Na fila", "Jogando", "Pausado", "Concluído", "Abandonado"] %}
+      <span class="chamfer-sm border border-line/10 bg-canvas px-3 py-1.5 text-xs text-fg">{{ status }}</span>
+      {% endfor %}
+    </div>
+    <div class="mt-4 space-y-2">
+      <div class="flex gap-1.5">
+        {% for value, label in progress_milestones %}
+        <span class="h-2 flex-1 {% if value <= 50 %}bg-brand{% else %}bg-overlay/15{% endif %}"></span>
+        {% endfor %}
+      </div>
+      <p class="text-xs text-muted">Progresso: <span class="text-fg">Não iniciado</span> → Comecei → Metade → Quase lá → <span class="text-fg">Zerado</span></p>
+    </div>
+  </div>
+
+  {# 5. Compras que ajudam o site #}
+  <div data-step class="chamfer mt-6 hidden border border-line/5 bg-surface p-6 sm:p-8">
+    <span class="chamfer-sm grid h-12 w-12 place-items-center bg-gradient-to-br from-brand to-brand-deep text-onbrand">
+      <svg viewBox="0 0 24 24" fill="none" class="h-6 w-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/>
+        <path d="M3 4h2l2.4 11h11l2-8H6"/>
+      </svg>
+    </span>
+    <h2 class="mt-5 text-xl font-semibold text-fg">Compre pelo nosso link e ajude o site</h2>
+    <p class="mt-2 text-sm leading-relaxed text-muted">
+      Na página de cada jogo existe a seção <span class="text-muted">Onde comprar</span>, com as lojas
+      e preços. Quando você compra por esses links de parceiros, as lojas pagam uma pequena comissão
+      para o DetoNOTE — <span class="text-fg">sem nenhum custo extra para você</span>. É assim que o site
+      se mantém no ar.
+    </p>
+    <div class="chamfer-sm mt-4 border border-line/10 bg-canvas p-4">
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <p class="text-sm font-semibold text-fg">Steam</p>
+          <p class="text-xs text-muted">Edição padrão</p>
+        </div>
+        <div class="text-right">
+          <p class="num text-sm font-semibold text-fg">R$ 199,90</p>
+          <p class="text-[10px] uppercase tracking-wider text-brand">Melhor preço</p>
+        </div>
+      </div>
+      <div class="chamfer-sm mt-3 bg-brand px-4 py-2 text-center text-xs font-semibold text-onbrand">Comprar</div>
+    </div>
+    <p class="mt-3 text-xs text-faint">
+      Depois de comprar, marque <span class="text-muted">Já comprei</span> para registrar que o jogo é seu.
+    </p>
+  </div>
+
+  {# 6. Desafios #}
+  <div data-step class="chamfer mt-6 hidden border border-line/5 bg-surface p-6 sm:p-8">
+    <span class="chamfer-sm grid h-12 w-12 place-items-center bg-gradient-to-br from-brand to-brand-deep text-onbrand">
+      <svg viewBox="0 0 24 24" fill="none" class="h-6 w-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M8 4h8v4a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 3M16 6h3a3 3 0 0 1-3 3"/>
+        <path d="M12 12v4M9 20h6"/>
+      </svg>
+    </span>
+    <h2 class="mt-5 text-xl font-semibold text-fg">Como funciona o desafio</h2>
+    <p class="mt-2 text-sm leading-relaxed text-muted">
+      Em <span class="text-muted">Desafios</span> você define uma meta — por exemplo, jogar um número de
+      horas por dia ou por semana. A cada dia que joga, você faz o <span class="text-muted">check-in</span>
+      e vê a sua sequência crescer. É uma forma de manter o ritmo e zerar mais jogos.
+    </p>
+    <div class="chamfer-sm mt-4 space-y-3 border border-line/10 bg-canvas p-4">
+      <div class="flex items-center justify-between">
+        <span class="text-sm font-semibold text-fg">Meta semanal</span>
+        <span class="num text-sm text-muted">5 / 7 dias</span>
+      </div>
+      <div class="flex gap-1.5">
+        {% for _ in range(7) %}
+        <span class="h-2 flex-1 {% if loop.index <= 5 %}bg-brand{% else %}bg-overlay/15{% endif %}"></span>
+        {% endfor %}
+      </div>
+      <div class="chamfer-sm bg-brand px-4 py-2 text-center text-xs font-semibold text-onbrand">Fazer check-in de hoje</div>
+    </div>
+  </div>
+
+  {# 7. Detonados e suporte #}
+  <div data-step class="chamfer mt-6 hidden border border-line/5 bg-surface p-6 sm:p-8">
+    <span class="chamfer-sm grid h-12 w-12 place-items-center bg-gradient-to-br from-brand to-brand-deep text-onbrand">
+      <svg viewBox="0 0 24 24" fill="none" class="h-6 w-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M5 5h14v11H9l-4 4z"/><path d="M9 9h7M9 12.5h5"/>
+      </svg>
+    </span>
+    <h2 class="mt-5 text-xl font-semibold text-fg">Detonados e suporte</h2>
+    <p class="mt-2 text-sm leading-relaxed text-muted">
+      Travou em alguma parte? Em <span class="text-muted">Detonados</span> você encontra guias passo a
+      passo para avançar. Ainda precisar de ajuda? Use o <span class="text-muted">Suporte</span> para
+      relatar um bug, pedir a inclusão de um jogo ou tirar dúvidas.
+    </p>
+    <div class="mt-4 grid gap-3 sm:grid-cols-2">
+      <div class="chamfer-sm border border-line/10 bg-canvas p-4">
+        <p class="text-sm font-semibold text-fg">Detonados</p>
+        <p class="mt-1 text-xs text-muted">Guias passo a passo para zerar seus jogos.</p>
+      </div>
+      <div class="chamfer-sm border border-line/10 bg-canvas p-4">
+        <p class="text-sm font-semibold text-fg">Suporte</p>
+        <p class="mt-1 text-xs text-muted">Abra um chamado e acompanhe o andamento.</p>
+      </div>
+    </div>
+  </div>
+
+  {# Navegação entre passos + conclusão. #}
+  <form id="onboarding-finish" method="post" action="/bem-vindo/concluir"
+        class="mt-8 flex items-center justify-between gap-3">
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit" name="action" value="skip"
+            class="lbl chamfer-sm border border-line/10 px-4 py-2.5 text-muted transition hover:bg-overlay/5 hover:text-fg">
+      Pular
+    </button>
+    <div class="flex items-center gap-3">
+      <button type="button" data-prev
+              class="chamfer-sm border border-line/10 px-4 py-2.5 text-sm font-semibold text-fg transition hover:bg-overlay/5">
+        Voltar
+      </button>
+      <button type="button" data-next
+              class="chamfer-sm bg-brand px-5 py-2.5 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
+        Avançar
+      </button>
+      <button type="submit" name="action" value="start" data-finish
+              class="chamfer-sm hidden bg-brand px-5 py-2.5 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
+        Começar a usar
+      </button>
+    </div>
+  </form>
+
+  <p class="mt-4 text-center text-xs text-faint">
+    Você pode rever este tutorial quando quiser em <span class="text-muted">Minha conta</span>.
+  </p>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    var root = document.querySelector('[data-onboarding]');
+    if (!root) return;
+    var steps = root.querySelectorAll('[data-step]');
+    var dots = root.querySelectorAll('[data-dot]');
+    var label = root.querySelector('[data-step-label]');
+    var prev = root.querySelector('[data-prev]');
+    var next = root.querySelector('[data-next]');
+    var finish = root.querySelector('[data-finish]');
+    var total = steps.length;
+    var index = 0;
+    if (!total) return;
+
+    function render() {
+      steps.forEach(function (step, i) { step.classList.toggle('hidden', i !== index); });
+      dots.forEach(function (dot, i) {
+        dot.classList.toggle('bg-brand', i <= index);
+        dot.classList.toggle('bg-overlay/20', i > index);
+      });
+      if (label) label.textContent = 'Passo ' + (index + 1) + ' de ' + total;
+      prev.classList.toggle('invisible', index === 0);
+      next.classList.toggle('hidden', index === total - 1);
+      finish.classList.toggle('hidden', index !== total - 1);
+    }
+
+    prev.addEventListener('click', function () { if (index > 0) { index -= 1; render(); } });
+    next.addEventListener('click', function () { if (index < total - 1) { index += 1; render(); } });
+    render();
+  })();
+</script>
+{% endblock %}

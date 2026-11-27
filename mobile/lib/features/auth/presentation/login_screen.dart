@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -7,6 +8,9 @@ import '../../../shared/widgets/detonote_mark.dart';
 import '../../../shared/widgets/gh_text_field.dart';
 import '../state/auth_controller.dart';
 import '../state/auth_scope.dart';
+
+/// Chave usada para guardar as credenciais no "Lembrar-me".
+const String _rememberKey = 'detonote.remember_credentials';
 
 /// Tela de entrada: alterna entre login e criacao de conta.
 class LoginScreen extends StatefulWidget {
@@ -23,10 +27,41 @@ class _LoginScreenState extends State<LoginScreen> {
 
   bool _registerMode = false;
   bool _obscurePassword = true;
+  bool _remember = false;
 
   String? _nameError;
   String? _emailError;
   String? _passwordError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRemembered();
+  }
+
+  /// Carrega e-mail e senha salvos pelo "Lembrar-me" (se houver).
+  Future<void> _loadRemembered() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String? email = prefs.getString('$_rememberKey.email');
+    final String? password = prefs.getString('$_rememberKey.password');
+    if (email != null && email.isNotEmpty) {
+      _email.text = email;
+      if (password != null) _password.text = password;
+      if (mounted) setState(() => _remember = true);
+    }
+  }
+
+  /// Salva ou limpa as credenciais conforme o estado do checkbox.
+  Future<void> _persistRemember() async {
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    if (_remember) {
+      await prefs.setString('$_rememberKey.email', _email.text.trim());
+      await prefs.setString('$_rememberKey.password', _password.text);
+    } else {
+      await prefs.remove('$_rememberKey.email');
+      await prefs.remove('$_rememberKey.password');
+    }
+  }
 
   @override
   void dispose() {
@@ -72,6 +107,8 @@ class _LoginScreenState extends State<LoginScreen> {
     if (_registerMode) {
       await auth.register(name: _name.text, email: _email.text, password: _password.text);
     } else {
+      // "Lembrar-me": guarda ou limpa e-mail/senha antes de tentar o login.
+      await _persistRemember();
       await auth.login(email: _email.text, password: _password.text);
     }
     // Sucesso: o _AuthGate troca a tela. Erro: exibido via auth.errorMessage.
@@ -166,6 +203,38 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ],
                     ),
+                    if (!_registerMode) ...<Widget>[
+                      const SizedBox(height: 12),
+                      Row(
+                        children: <Widget>[
+                          Checkbox(
+                            value: _remember,
+                            onChanged: auth.busy
+                                ? null
+                                : (bool? v) => setState(() => _remember = v ?? false),
+                            activeColor: AppColors.brand,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          const SizedBox(width: 4),
+                          GestureDetector(
+                            onTap: auth.busy
+                                ? null
+                                : () => setState(() => _remember = !_remember),
+                            child: Text(
+                              'Lembrar-me',
+                              style: TextStyle(
+                                color: AppColors.textMuted,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     if (auth.errorMessage != null) ...<Widget>[
                       const SizedBox(height: 16),
                       _ErrorBanner(message: auth.errorMessage!),
