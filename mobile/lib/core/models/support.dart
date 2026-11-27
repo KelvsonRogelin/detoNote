@@ -21,6 +21,7 @@ enum SupportType {
 enum SupportStatus {
   open('open', 'Aberto'),
   inReview('in_review', 'Em análise'),
+  inProgress('in_progress', 'Em andamento'),
   resolved('resolved', 'Resolvido'),
   closed('closed', 'Fechado');
 

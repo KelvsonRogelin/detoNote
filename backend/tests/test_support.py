@@ -6,6 +6,7 @@ Contrato verificado:
 - Backoffice: caixa de entrada com filtros, detalhe e mudanca de status.
 """
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -40,7 +41,15 @@ def _add_user(
     password: str = PASSWORD,
     is_admin: bool = False,
 ) -> User:
-    user = User(name=name, email=email, password_hash=hash_password(password), is_admin=is_admin)
+    user = User(
+        name=name,
+        email=email,
+        password_hash=hash_password(password),
+        is_admin=is_admin,
+        # Marca o onboarding como visto para o jogador nao ser redirecionado
+        # a /bem-vindo nas paginas autenticadas (testes focam no suporte).
+        onboarding_seen_at=datetime.now(UTC),
+    )
     db.add(user)
     db.commit()
     db.refresh(user)
@@ -449,3 +458,20 @@ def test_admin_support_update_status_and_note(client: TestClient, db_session: Se
     db_session.refresh(ticket)
     assert ticket.status == SupportRequestStatus.IN_REVIEW
     assert ticket.admin_note == "Verificando com o time."
+
+
+def test_admin_support_update_to_in_progress(client: TestClient, db_session: Session) -> None:
+    user = _add_user(db_session)
+    ticket = _add_ticket(db_session, user)
+    _admin_login(client, db_session)
+
+    response = client.post(
+        f"/admin/suporte/{ticket.id}",
+        data={"status": "in_progress", "admin_note": "Time trabalhando no chamado."},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    db_session.refresh(ticket)
+    assert ticket.status == SupportRequestStatus.IN_PROGRESS
+    assert ticket.status.label == "Em andamento"

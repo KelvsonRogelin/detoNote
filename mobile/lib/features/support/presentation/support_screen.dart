@@ -502,6 +502,8 @@ class _TicketCard extends StatelessWidget {
         return AppColors.brandSoft;
       case SupportStatus.inReview:
         return AppColors.warning;
+      case SupportStatus.inProgress:
+        return AppColors.accent;
       case SupportStatus.resolved:
         return AppColors.success;
       case SupportStatus.closed:

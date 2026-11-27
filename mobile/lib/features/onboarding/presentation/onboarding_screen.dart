@@ -334,8 +334,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         title: 'Detonados e suporte',
         body:
             'Travou em alguma parte? Em Detonados há guias passo a passo para '
-            'avançar. Se ainda precisar de ajuda, use o Suporte para relatar um '
-            'bug, pedir a inclusão de um jogo ou tirar dúvidas.',
+            'avançar. Não achou um jogo no Catálogo? Você pode pedir a inclusão '
+            'dele pelo Suporte — basta abrir um chamado do tipo "Inclusão de jogo". '
+            'O mesmo canal serve para relatar bugs e tirar dúvidas.',
         visual: Row(
           children: <Widget>[
             Expanded(
@@ -380,7 +381,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Abra um chamado',
+                      'Inclusão de jogo, bugs e dúvidas',
                       style: TextStyle(color: AppColors.textMuted, fontSize: 12),
                     ),
                   ],

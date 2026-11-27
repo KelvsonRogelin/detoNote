@@ -127,16 +127,26 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     return LibraryScope(
       controller: _library!,
-      child: Scaffold(
-        body: IndexedStack(index: _index, children: _screens),
-        bottomNavigationBar: BottomAppBar(
-          height: 64,
-          padding: EdgeInsets.zero,
-          child: Center(
-            child: IconButton(
-              tooltip: 'Abrir menu de navegação',
-              onPressed: _openNavigationMenu,
-              icon: const Icon(Icons.menu_rounded),
+      // O gesto/botao de voltar do Android nao deve fechar o app quando o
+      // jogador esta em outra aba: volta para a Home (Inicio). Na propria Home
+      // o `canPop` fica `true` e o voltar segue o comportamento padrao (sair).
+      child: PopScope(
+        canPop: _index == 0,
+        onPopInvokedWithResult: (bool didPop, Object? result) {
+          if (didPop) return;
+          setState(() => _index = 0);
+        },
+        child: Scaffold(
+          body: IndexedStack(index: _index, children: _screens),
+          bottomNavigationBar: BottomAppBar(
+            height: 64,
+            padding: EdgeInsets.zero,
+            child: Center(
+              child: IconButton(
+                tooltip: 'Abrir menu de navegação',
+                onPressed: _openNavigationMenu,
+                icon: const Icon(Icons.menu_rounded),
+              ),
             ),
           ),
         ),

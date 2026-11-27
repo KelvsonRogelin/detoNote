@@ -119,6 +119,7 @@ class SupportRequestStatus(str, Enum):
 
     OPEN = "open"
     IN_REVIEW = "in_review"
+    IN_PROGRESS = "in_progress"
     RESOLVED = "resolved"
     CLOSED = "closed"
 
@@ -219,6 +220,7 @@ _SUPPORT_TYPE_LABELS = {
 _SUPPORT_STATUS_LABELS = {
     SupportRequestStatus.OPEN: "Aberto",
     SupportRequestStatus.IN_REVIEW: "Em análise",
+    SupportRequestStatus.IN_PROGRESS: "Em andamento",
     SupportRequestStatus.RESOLVED: "Resolvido",
     SupportRequestStatus.CLOSED: "Fechado",
 }

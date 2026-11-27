@@ -69,6 +69,7 @@
           <span class="chamfer-sm px-2 py-0.5 text-[11px]
             {% if item.status.value == 'open' %}bg-info/15 text-info
             {% elif item.status.value == 'in_review' %}bg-warning/15 text-warning
+            {% elif item.status.value == 'in_progress' %}bg-brand/15 text-brandink
             {% elif item.status.value == 'resolved' %}bg-success/15 text-success
             {% else %}bg-overlay/5 text-muted{% endif %}">
             {{ item.status.label }}
