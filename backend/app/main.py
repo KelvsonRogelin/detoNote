@@ -31,9 +31,11 @@ def create_app() -> FastAPI:
         title=settings.app_name,
         version=settings.app_version,
         description=DESCRIPTION,
-        docs_url="/api/docs",
-        redoc_url="/api/redoc",
-        openapi_url="/api/openapi.json",
+        # Em producao (DEBUG=false) a documentacao interativa fica desligada:
+        # o mapa da API nao precisa ficar exposto publicamente.
+        docs_url="/api/docs" if settings.debug else None,
+        redoc_url="/api/redoc" if settings.debug else None,
+        openapi_url="/api/openapi.json" if settings.debug else None,
     )
 
     allow_all = "*" in settings.cors_origins

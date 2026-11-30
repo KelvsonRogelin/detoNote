@@ -8,6 +8,10 @@
 #   SECRET_KEY=<32+ bytes aleatorios>
 #   SESSION_SECRET=<32+ bytes aleatorios>
 #
+# Opcional (recomendado em producao):
+#   PUBLIC_WEB_URL=https://seudominio.com
+#   SMTP_HOST / SMTP_PORT / SMTP_USERNAME / SMTP_PASSWORD / SMTP_FROM_EMAIL
+#
 # Gere os segredos com:
 #   python -c "import secrets; print(secrets.token_urlsafe(48))"
 #
@@ -49,6 +53,17 @@ services:
       # Restringe o CORS ao proprio dominio do portal/app.
       CORS_ORIGINS: '["https://${DOMAIN}"]'
       APP_DOWNLOAD_URL: ${APP_DOWNLOAD_URL:-https://${DOMAIN}/static/downloads/detonote.apk}
+      # Link publico usado nos e-mails de redefinicao de senha.
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL:-https://${DOMAIN}}
+      PASSWORD_RESET_SHOW_LINK: "false"
+      # SMTP para envio dos links de redefinicao (defina no .env da raiz).
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${SMTP_FROM_EMAIL:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      SMTP_USE_SSL: ${SMTP_USE_SSL:-false}
     # Aplica as migracoes antes de subir a aplicacao (roda a cada reinicio).
     command: >
       sh -c "alembic upgrade head &&
@@ -60,6 +75,9 @@ services:
     volumes:
       # Permite publicar um APK novo em /baixar sem reconstruir a imagem.
       - ./backend/app/static/downloads:/app/app/static/downloads
+      # Anexos de suporte enviados pelos jogadores: ficam num volume nomeado
+      # para sobreviver aos redeploys (o container e recriado a cada build).
+      - support_uploads:/app/app/static/img/support
 
   caddy:
     image: caddy:2-alpine
@@ -80,3 +98,4 @@ volumes:
   pgdata:
   caddy_data:
   caddy_config:
+  support_uploads:

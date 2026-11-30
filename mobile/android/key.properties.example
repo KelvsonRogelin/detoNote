@@ -1,0 +1,12 @@
+# Modelo da assinatura do APK de release.
+#
+# 1. Copie este arquivo para `key.properties` (mesma pasta `mobile/android/`).
+# 2. Gere a keystore (veja o comando no README) e preencha os valores abaixo.
+# 3. O `key.properties` real NAO e versionado (veja o .gitignore).
+#
+# O caminho em `storeFile` e relativo a `mobile/android/app/`.
+
+storePassword=<senha-da-keystore>
+keyPassword=<senha-da-chave>
+keyAlias=detonote
+storeFile=upload-keystore.jks

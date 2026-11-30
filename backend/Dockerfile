@@ -15,8 +15,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Codigo da aplicacao.
 COPY . .
 
-# Roda sem privilegios.
+# Roda sem privilegios. A pasta dos anexos de suporte e criada aqui para que o
+# volume nomeado em /app/app/static/img/support herde as permissoes do usuario
+# sem privilegios (uid 1000) no primeiro uso.
 RUN useradd --create-home --uid 1000 detonote \
+    && mkdir -p app/static/img/support \
     && chown -R detonote:detonote /app
 USER detonote
 

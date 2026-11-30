@@ -283,6 +283,13 @@ DOMAIN=seudominio.com
 POSTGRES_PASSWORD=<senha-forte>
 SECRET_KEY=<32+ bytes aleatorios>
 SESSION_SECRET=<32+ bytes aleatorios>
+PUBLIC_WEB_URL=https://seudominio.com
+# SMTP usado nos e-mails de redefinicao de senha (obrigatorio em producao):
+SMTP_HOST=smtp.seuprovedor.com
+SMTP_PORT=587
+SMTP_USERNAME=<usuario>
+SMTP_PASSWORD=<senha-de-app>
+SMTP_FROM_EMAIL=nao-responda@seudominio.com
 ```
 
 Gere os segredos com:
@@ -311,6 +318,33 @@ docker compose exec app python -m app.seed
 
 ### 5. Publicar o app mobile
 
+#### Assinatura do APK de release
+
+O build de release usa uma keystore própria (nunca a de debug). Gere uma e guarde o arquivo em local seguro:
+
+```bash
+cd mobile/android
+keytool -genkeypair -v -keystore app/upload-keystore.jks \
+  -keyalg RSA -keysize 2048 -validity 10000 -alias detonote
+```
+
+Copie o modelo e preencha com a senha escolhida:
+
+```bash
+copy key.properties.example key.properties   # Linux/macOS: cp
+```
+
+```properties
+storePassword=<senha da keystore>
+keyPassword=<senha da chave>
+keyAlias=detonote
+storeFile=upload-keystore.jks
+```
+
+> `key.properties` e a keystore (`.jks`) **não são versionados**. Guarde a keystore: sem ela não é possível publicar atualizações do app. Sem o `key.properties`, o build de release cai na chave de debug (serve apenas para testes locais).
+
+#### Gerar e publicar
+
 Gere o APK apontando para o domínio público e copie o arquivo para `backend/app/static/downloads/detonote.apk` — essa pasta é montada como volume, então não é preciso reconstruir a imagem:
 
 ```bash
@@ -318,7 +352,7 @@ cd mobile
 flutter build apk --release --dart-define=GAMEHUB_API_URL=https://seudominio.com
 ```
 
-Com o domínio em HTTPS, o `android:usesCleartextTraffic="true"` do [AndroidManifest.xml](mobile/android/app/src/main/AndroidManifest.xml) pode ser removido.
+O HTTP em cleartext (`android:usesCleartextTraffic`) fica restrito aos builds de desenvolvimento ([`src/debug/AndroidManifest.xml`](mobile/android/app/src/debug/AndroidManifest.xml)): o APK de release só aceita HTTPS.
 
 ### Comandos do dia a dia
 
@@ -329,7 +363,7 @@ Com o domínio em HTTPS, o `android:usesCleartextTraffic="true"` do [AndroidMani
 | `docker compose exec db pg_dump -U gamehub gamehub > backup.sql` | Backup do banco |
 | `docker compose down` | Para a stack (não apaga os dados dos volumes) |
 
-O banco fica no volume `pgdata` e os certificados em `caddy_data` — nenhum dos dois é perdido ao parar a stack.
+O banco fica no volume `pgdata`, os certificados em `caddy_data` e os anexos de suporte em `support_uploads` — nenhum deles é perdido ao parar a stack nem ao atualizar a aplicação.
 
 ---
 
