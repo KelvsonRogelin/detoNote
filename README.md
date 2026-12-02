@@ -164,6 +164,7 @@ Use `--host 0.0.0.0` para que o **app mobile em um aparelho físico** consiga ac
 | `/admin/jogos` | CRUD de jogos, plataformas do jogo e ofertas de compra |
 | `/admin/plataformas` | CRUD de plataformas |
 | `/admin/guias` | CRUD de detonados e suas seções |
+| `/admin/app` | Publicação do APK de produção |
 
 ### API REST (`/api/v1`)
 
@@ -268,6 +269,8 @@ flutter test
 
 A stack de produção está em [`docker-compose.yml`](docker-compose.yml): **PostgreSQL + aplicação + Caddy**. O Caddy emite e renova o certificado HTTPS (Let's Encrypt) sozinho, então basta o domínio apontar para o servidor.
 
+> **Atualização da VPS existente:** siga o procedimento oficial em [`docs/DEPLOY_PRODUCAO.md`](docs/DEPLOY_PRODUCAO.md). Ele exige backup do banco, comparação das configurações específicas da VPS e validação após o deploy. As instruções genéricas desta seção não substituem esse runbook; nunca copie um `.env` de exemplo sobre o arquivo de produção.
+
 ### 1. Preparar o servidor
 
 - Docker e Docker Compose instalados
@@ -345,25 +348,28 @@ storeFile=upload-keystore.jks
 
 #### Gerar e publicar
 
-Gere o APK apontando para o domínio público e copie o arquivo para `backend/app/static/downloads/detonote.apk` — essa pasta é montada como volume, então não é preciso reconstruir a imagem:
+Gere o APK apontando para o domínio público:
 
 ```bash
 cd mobile
-flutter build apk --release --dart-define=GAMEHUB_API_URL=https://seudominio.com
+flutter build apk --release --dart-define=GAMEHUB_API_URL=https://detonote.com.br
 ```
+
+Publique o arquivo gerado em `mobile/build/app/outputs/flutter-apk/app-release.apk` pela tela autenticada `https://detonote.com.br/admin/app`, informando a versão e selecionando o APK. Não copie o arquivo para `backend/app/static/downloads`: em produção, o diretório pertence ao volume nomeado `apk_downloads`. O upload valida o APK, atualiza o link versionado de `/baixar` e não exige rebuild dos containers.
 
 O HTTP em cleartext (`android:usesCleartextTraffic`) fica restrito aos builds de desenvolvimento ([`src/debug/AndroidManifest.xml`](mobile/android/app/src/debug/AndroidManifest.xml)): o APK de release só aceita HTTPS.
 
 ### Comandos do dia a dia
 
+Antes de cada atualização, faça e valide um backup exclusivo do banco e revise o estado do Git e as configurações locais. Consulte [`docs/DEPLOY_PRODUCAO.md`](docs/DEPLOY_PRODUCAO.md) para os comandos completos de backup, comparação, atualização, validação e recuperação.
+
 | Comando | Descrição |
 | --- | --- |
-| `docker compose logs -f app` | Acompanha os logs da aplicação |
-| `docker compose up -d --build` | Atualiza a aplicação após um `git pull` |
-| `docker compose exec db pg_dump -U gamehub gamehub > backup.sql` | Backup do banco |
-| `docker compose down` | Para a stack (não apaga os dados dos volumes) |
+| `docker compose config --quiet` | Valida o Compose sem imprimir segredos interpolados |
+| `docker compose up -d --build` | Reconstrói e aplica uma atualização já revisada |
+| `docker compose logs --tail=100 app` | Confere a inicialização e as migrações da aplicação |
 
-O banco fica no volume `pgdata`, os certificados em `caddy_data` e os anexos de suporte em `support_uploads` — nenhum deles é perdido ao parar a stack nem ao atualizar a aplicação.
+Os volumes lógicos `pgdata`, `apk_downloads`, `support_uploads`, `caddy_data` e `caddy_config` guardam dados persistentes. Nunca os remova ou recrie durante atualizações normais.
 
 ---
 
