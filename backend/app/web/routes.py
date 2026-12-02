@@ -109,7 +109,10 @@ PLAYER_COOKIE_MAX_AGE = 60 * 60 * 24 * 30  # 30 dias
 STEPS = (
     ("1. Baixe o APK", "Toque em \"Baixar o app\" no seu celular Android (ou leia o QR Code)."),
     ("2. Permita a instalação", "Autorize instalar apps de fontes desconhecidas quando o Android pedir."),
-    ("3. Entre com sua conta", "Use o mesmo e-mail e senha do portal — sua biblioteca aparece igual."),
+    (
+        "3. Acesse sua conta DetoNOTE",
+        "Seus jogos e o progresso ficam na mesma conta e aparecem no portal e no app, sem precisar cadastrar tudo de novo.",
+    ),
 )
 
 
@@ -355,6 +358,12 @@ def landing(
     featured = db.scalars(
         select(Game).order_by(Game.created_at.desc(), Game.id.desc()).limit(6)
     ).all()
+    featured_guides = db.scalars(
+        select(Guide)
+        .where(Guide.status == GuideStatus.PUBLISHED)
+        .order_by(Guide.updated_at.desc(), Guide.id.desc())
+        .limit(3)
+    ).all()
     stats = {
         "games": db.scalar(select(func.count()).select_from(Game)) or 0,
         "platforms": db.scalar(select(func.count()).select_from(Platform)) or 0,
@@ -366,7 +375,14 @@ def landing(
     return templates.TemplateResponse(
         request,
         "web/landing.html",
-        _context(request, active="/", player=player, featured=featured, stats=stats),
+        _context(
+            request,
+            active="/",
+            player=player,
+            featured=featured,
+            featured_guides=featured_guides,
+            stats=stats,
+        ),
     )
 
 

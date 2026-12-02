@@ -85,7 +85,7 @@ def test_landing_renders_without_games(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert "DetoNOTE" in response.text
-    assert "Nenhum jogo cadastrado" in response.text
+    assert "O catálogo está recebendo novos jogos" in response.text
 
 
 def test_landing_lists_featured_games(client: TestClient, db_session: Session) -> None:
@@ -102,6 +102,42 @@ def test_landing_lists_featured_games(client: TestClient, db_session: Session) -
     assert response.status_code == 200
     assert "Hollow Knight" in response.text
     assert "Nintendo Switch" in response.text
+
+
+def test_landing_explains_shared_library_and_features_published_guides(
+    client: TestClient, db_session: Session
+) -> None:
+    game = _add_game(db_session)
+    _add_guide(db_session, game, title="Guia de Celeste", slug="guia-de-celeste")
+
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert "sincronizada entre" in response.text
+    assert "portal e o app" in response.text
+    assert "Guia de Celeste" in response.text
+    assert "Guias + desafios" in response.text
+    assert "Zerar 4 jogos em 30 dias" in response.text
+    assert "Progresso ilustrativo" in response.text
+    assert response.text.count('aria-roledescription="slide"') == 3
+    assert "data-feature-prev" in response.text
+    assert "data-feature-next" in response.text
+    assert "Como funciona" in response.text
+    assert "Organize seu backlog" in response.text
+    assert "Acompanhe o progresso" in response.text
+    assert "Detonados passo a passo" in response.text
+    assert "Leve o DetoNOTE no bolso" in response.text
+
+
+def test_download_page_explains_same_account_without_repeating_credentials(
+    client: TestClient,
+) -> None:
+    response = client.get("/baixar")
+
+    assert response.status_code == 200
+    assert "salvos na mesma conta e sincronizados" in response.text
+    assert "sem precisar cadastrar tudo de novo" in response.text
+    assert "mesmo e-mail e senha" not in response.text
 
 
 def test_landing_shows_personal_dashboard_for_logged_in_player(

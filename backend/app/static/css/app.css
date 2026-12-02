@@ -67,9 +67,12 @@
 
 html {
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
 body {
+  max-width: 100%;
+  overflow-x: clip;
   background-color: rgb(var(--c-canvas));
   font-family: var(--font-ui);
 }
@@ -94,6 +97,24 @@ body::before {
 
 .chamfer-sm {
   clip-path: var(--chamfer-sm);
+}
+
+/* Banner carousel: horizontal swipe with snap points and no visible scrollbar. */
+.feature-track {
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.feature-track::-webkit-scrollbar {
+  display: none;
+}
+
+.feature-slide {
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
 }
 
 /* Rotulos e numeros: mono, caixa alta, espacados. */

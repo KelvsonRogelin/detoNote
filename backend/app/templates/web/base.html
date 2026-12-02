@@ -28,7 +28,7 @@
   </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/htmx.org@2.0.4"></script>
-  <link rel="stylesheet" href="/static/css/app.css?v=4">
+  <link rel="stylesheet" href="/static/css/app.css?v=6">
   <script>
     tailwind.config = {
       theme: {
@@ -68,15 +68,14 @@
 <body class="min-h-screen bg-canvas font-sans text-fg antialiased">
 
   <header class="sticky top-0 z-40 border-b border-line/10 bg-surface/90 backdrop-blur">
-    <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-5">
+    <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-5">
       <a href="/" class="flex shrink-0 items-center gap-2.5">
         <span class="brand-mark chamfer-sm h-8 w-8 text-sm" aria-hidden="true">D</span>
-        <img src="/static/img/detonote_logo.png?v=3" alt="DetoNOTE" class="h-7 w-auto">
-        <span class="text-lg font-semibold tracking-tight text-fg">DetoNOTE</span>
+        <span class="text-base font-semibold tracking-tight text-fg sm:text-lg">DetoNOTE</span>
       </a>
 
-      {# Todos os destinos ficam juntos no header (>= 1024px). #}
-      <nav class="hidden items-center gap-2.5 lg:flex xl:gap-3">
+      {# A navegacao completa so aparece quando ha espaco para todos os links. #}
+      <nav class="hidden items-center gap-2.5 xl:flex">
         {% for label, href in nav %}
         <a href="{{ href }}"
            class="lbl whitespace-nowrap transition {% if active == href %}text-fg{% else %}text-muted hover:text-fg{% endif %}">
@@ -95,7 +94,7 @@
 
       <div class="flex shrink-0 items-center gap-2">
         {# Em telas estreitas o menu garante acesso a todos os destinos. #}
-        <details class="relative lg:hidden" data-nav-menu>
+        <details class="relative xl:hidden" data-nav-menu>
           <summary class="lbl chamfer-sm flex cursor-pointer list-none items-center gap-1.5 border border-line/15 px-3 py-2 text-fg hover:bg-overlay/5">
             <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
               <path d="M4 7h16M4 12h16M4 17h16"/>
@@ -114,22 +113,34 @@
                class="lbl chamfer-sm block px-3 py-2.5 transition {% if active == href %}bg-overlay/10 text-fg{% else %}text-muted hover:bg-overlay/5 hover:text-fg{% endif %}">{{ label }}</a>
             {% endfor %}
             {% endif %}
+            <div class="my-2 border-t border-line/10"></div>
+            {% if player %}
+            <a href="/perfil" class="lbl chamfer-sm block px-3 py-2.5 text-muted transition hover:bg-overlay/5 hover:text-fg">Meu perfil</a>
+            <form method="post" action="/sair">
+              <button type="submit" class="lbl chamfer-sm block w-full px-3 py-2.5 text-left text-muted transition hover:bg-overlay/5 hover:text-fg">Sair da conta</button>
+            </form>
+            {% else %}
+            <a href="/entrar" class="lbl chamfer-sm block px-3 py-2.5 text-muted transition hover:bg-overlay/5 hover:text-fg">Entrar na conta</a>
+            <a href="/criar-conta" class="lbl chamfer-sm block px-3 py-2.5 text-muted transition hover:bg-overlay/5 hover:text-fg">Criar conta</a>
+            {% endif %}
+            <a href="/baixar" class="lbl chamfer-sm block px-3 py-2.5 text-brandink transition hover:bg-brand/10">Baixar o app</a>
+            <a href="/admin" class="lbl chamfer-sm block px-3 py-2.5 text-muted transition hover:bg-overlay/5 hover:text-fg">Backoffice</a>
           </div>
         </details>
         {% include "_theme_toggle.html" %}
         {% if player %}
-        <a href="/perfil" class="chamfer-sm flex items-center gap-2 border border-line/15 px-2 py-1.5 text-xs text-fg hover:bg-overlay/5">
+        <a href="/perfil" class="chamfer-sm hidden items-center gap-2 border border-line/15 px-2 py-1.5 text-xs text-fg hover:bg-overlay/5 xl:flex">
           <span class="brand-mark chamfer-sm h-6 w-6 text-[10px]">{{ initials(player.name) }}</span>
-          <span class="hidden xl:inline">{{ player.name.split()[0] }}</span>
+          <span>{{ player.name.split()[0] }}</span>
         </a>
-        <form method="post" action="/sair">
+        <form method="post" action="/sair" class="hidden xl:block">
           <button type="submit" class="lbl chamfer-sm border border-line/15 px-3 py-2 text-fg hover:bg-overlay/5">Sair</button>
         </form>
         {% else %}
-        <a href="/admin" class="lbl chamfer-sm hidden border border-line/15 px-3 py-2 text-fg hover:bg-overlay/5 lg:block">Backoffice</a>
-        <a href="/entrar" class="lbl chamfer-sm border border-line/15 px-3 py-2 text-fg hover:bg-overlay/5">Entrar</a>
+        <a href="/admin" class="lbl chamfer-sm hidden border border-line/15 px-3 py-2 text-fg hover:bg-overlay/5 xl:block">Backoffice</a>
+        <a href="/entrar" class="lbl chamfer-sm hidden border border-line/15 px-3 py-2 text-fg hover:bg-overlay/5 xl:block">Entrar</a>
         {% endif %}
-        <a href="/baixar" class="chamfer-sm whitespace-nowrap bg-brand px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-onbrand transition hover:bg-brand-deep">Baixar app</a>
+        <a href="/baixar" class="chamfer-sm hidden whitespace-nowrap bg-brand px-3 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-onbrand transition hover:bg-brand-deep md:inline-flex">Baixar app</a>
       </div>
     </div>
   </header>
@@ -142,7 +153,6 @@
     <div class="mx-auto flex max-w-6xl flex-col gap-4 px-5 py-8 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex items-center gap-2.5">
         <span class="brand-mark chamfer-sm h-7 w-7 text-xs" aria-hidden="true">D</span>
-        <img src="/static/img/detonote_logo.png?v=3" alt="DetoNOTE" class="h-7 w-auto">
         <span class="text-sm text-muted">DetoNOTE — biblioteca gamer, backlog e detonados.</span>
       </div>
     </div>
