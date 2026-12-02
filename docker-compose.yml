@@ -73,8 +73,10 @@ services:
     expose:
       - "8000"
     volumes:
-      # Permite publicar um APK novo em /baixar sem reconstruir a imagem.
-      - ./backend/app/static/downloads:/app/app/static/downloads
+      # APK publicado pelo backoffice em /admin/app. Volume nomeado: herda o
+      # dono detonote (uid 1000) da imagem, entao o upload grava sem ajuste de
+      # permissao no host, e o arquivo sobrevive aos redeploys.
+      - apk_downloads:/app/app/static/downloads
       # Anexos de suporte enviados pelos jogadores: ficam num volume nomeado
       # para sobreviver aos redeploys (o container e recriado a cada build).
       - support_uploads:/app/app/static/img/support
@@ -99,3 +101,4 @@ volumes:
   caddy_data:
   caddy_config:
   support_uploads:
+  apk_downloads:

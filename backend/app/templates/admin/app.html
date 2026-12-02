@@ -1,0 +1,80 @@
+{% extends "admin/base.html" %}
+{% block title %}App (APK) — DetoNOTE Backoffice{% endblock %}
+{% block heading %}App (APK){% endblock %}
+{% block subheading %}Publique o APK de release sem reconstruir a imagem{% endblock %}
+
+{% block content %}
+{% set field_class = "chamfer-sm w-full border border-line/10 bg-canvas px-3 py-2 text-sm text-fg placeholder:text-faint focus:border-brand focus:outline-none" %}
+{% set label_class = "lbl mb-1 block text-muted" %}
+
+<section class="chamfer border border-line/5 bg-surface">
+  <header class="border-b border-line/5 px-5 py-3">
+    <h2 class="text-sm font-semibold text-fg">Publicar novo APK</h2>
+  </header>
+  <form method="post" action="/admin/app" enctype="multipart/form-data" class="space-y-4 p-5">
+    {% if error %}
+    <div class="chamfer-sm border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{{ error }}</div>
+    {% endif %}
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div>
+        <label class="{{ label_class }}" for="version">Versão *</label>
+        <input class="{{ field_class }}" id="version" name="version" required maxlength="40"
+               placeholder="Ex.: 0.1.6" {% if release %}value="{{ release.version }}"{% endif %}>
+        <p class="mt-1 text-xs text-faint">Entra na URL de download como <code>?v=</code>, para furar o cache.</p>
+      </div>
+      <div>
+        <label class="{{ label_class }}" for="apk_file">Arquivo .apk *</label>
+        <input class="{{ field_class }}" id="apk_file" name="apk_file" type="file" required
+               accept=".apk,application/vnd.android.package-archive">
+        <p class="mt-1 text-xs text-faint">Até {{ max_apk_mb }} MB. O arquivo substitui o APK publicado.</p>
+      </div>
+    </div>
+    <div class="flex justify-end">
+      <button type="submit" class="chamfer-sm bg-brand px-4 py-1.5 text-sm font-semibold text-onbrand hover:bg-brand-deep">Publicar APK</button>
+    </div>
+  </form>
+</section>
+
+<section class="chamfer border border-line/5 bg-surface">
+  <header class="border-b border-line/5 px-5 py-3">
+    <h2 class="text-sm font-semibold text-fg">APK publicado</h2>
+  </header>
+
+  {% if release %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-left text-sm">
+      <tbody class="divide-y divide-line/5">
+        <tr>
+          <th class="w-40 px-5 py-3 font-medium text-muted">Versão</th>
+          <td class="px-5 py-3 font-medium text-fg">{{ release.version }}</td>
+        </tr>
+        <tr>
+          <th class="px-5 py-3 font-medium text-muted">Arquivo</th>
+          <td class="px-5 py-3 text-muted">{{ release.filename }} · {{ '%.1f'|format(release.size_bytes / 1048576) }} MB</td>
+        </tr>
+        <tr>
+          <th class="px-5 py-3 font-medium text-muted">Publicado em</th>
+          <td class="px-5 py-3 text-muted">{{ release.uploaded_at.strftime('%d/%m/%Y às %H:%M') }}{% if release.uploaded_by %} por {{ release.uploaded_by }}{% endif %}</td>
+        </tr>
+        <tr>
+          <th class="px-5 py-3 font-medium text-muted">SHA-256</th>
+          <td class="px-5 py-3 break-all font-mono text-xs text-faint">{{ release.sha256 }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="border-t border-line/5 px-5 py-4">
+    <a href="{{ apk_path }}?v={{ release.version }}"
+       class="chamfer-sm inline-flex items-center gap-2 border border-line/10 px-3 py-1.5 text-xs text-muted hover:bg-overlay/5">
+      Abrir o link de download
+    </a>
+    <span class="ml-3 text-xs text-faint">a página /baixar usa este mesmo link</span>
+  </div>
+  {% else %}
+  <div class="px-5 py-12 text-center">
+    <p class="text-sm text-muted">Nenhum APK publicado pelo backoffice ainda.</p>
+    <p class="mt-1 text-xs text-faint">Enquanto isso, /baixar usa o valor de <code class="chamfer-sm bg-overlay/5 px-1.5 py-0.5">APP_DOWNLOAD_URL</code>.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

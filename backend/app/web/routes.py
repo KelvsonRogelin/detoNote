@@ -42,6 +42,7 @@ from app.core.password_reset import (
     reset_password,
     send_password_reset_email,
 )
+from app.core.releases import current_release
 from app.core.security import hash_password, verify_password
 from app.core.uploads import remove_support_attachment, save_support_attachment
 from app.db.session import get_db
@@ -370,8 +371,19 @@ def landing(
 
 
 @router.get("/baixar", response_class=HTMLResponse)
-def download(request: Request, player: OptionalPlayer) -> HTMLResponse:
-    absolute_url = _absolute_url(request, settings.app_download_url)
+def download(
+    request: Request,
+    player: OptionalPlayer,
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    # A versao entra como ?v= para o navegador (e qualquer cache no caminho)
+    # nao continuar entregando o APK antigo depois de uma publicacao nova.
+    download_url = settings.app_download_url
+    release = current_release(db)
+    if release:
+        separator = "&" if "?" in download_url else "?"
+        download_url = f"{download_url}{separator}v={quote(release.version, safe='')}"
+    absolute_url = _absolute_url(request, download_url)
     return templates.TemplateResponse(
         request,
         "web/download.html",
@@ -379,7 +391,7 @@ def download(request: Request, player: OptionalPlayer) -> HTMLResponse:
             request,
             active="/baixar",
             player=player,
-            download_url=settings.app_download_url,
+            download_url=download_url,
             absolute_url=absolute_url,
             qr_svg=_qr_svg(absolute_url),
             steps=STEPS,

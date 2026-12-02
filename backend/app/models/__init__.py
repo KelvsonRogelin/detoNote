@@ -23,11 +23,13 @@ from app.models.enums import (
 from app.models.guide import Guide, GuideProgress, GuideSection
 from app.models.library import PRIORITY_ORDER, UserGame
 from app.models.password_reset import PasswordResetToken
+from app.models.release import AppRelease
 from app.models.review import SCORE_MAX, SCORE_MIN, Review
 from app.models.support import SupportRequest
 from app.models.user import User
 
 __all__ = [
+    "AppRelease",
     "Base",
     "Challenge",
     "ChallengeStatus",

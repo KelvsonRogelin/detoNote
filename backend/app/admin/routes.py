@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.admin.deps import CurrentAdmin
 from app.admin.session import create_session_cookie
 from app.core.config import BASE_DIR, settings
+from app.core.releases import APK_URL_PATH, MAX_APK_BYTES, current_release, publish_release, save_apk
 from app.core.security import verify_password
 from app.db.session import get_db
 from app.models import (
@@ -44,6 +45,7 @@ LOGIN_URL = "/admin/login"
 GAMES_URL = "/admin/jogos"
 PLATFORMS_URL = "/admin/plataformas"
 SUPPORT_URL = "/admin/suporte"
+APP_URL = "/admin/app"
 MAX_COVER_BYTES = 5 * 1024 * 1024
 COVER_DIRECTORY = Path(BASE_DIR) / "app" / "static" / "img" / "games"
 
@@ -365,6 +367,60 @@ def dashboard(request: Request, admin: CurrentAdmin, db: Session = Depends(get_d
         "recent_games": recent_games,
     }
     return templates.TemplateResponse(request, "admin/dashboard.html", context)
+
+
+# ---------------------------------------------------------------------------
+# App: publicacao do APK de release
+# ---------------------------------------------------------------------------
+
+
+def _app_context(admin: User, db: Session, **extra) -> dict:
+    context = {
+        "admin": admin,
+        "active": "app",
+        "release": current_release(db),
+        "apk_path": APK_URL_PATH,
+        "max_apk_mb": MAX_APK_BYTES // (1024 * 1024),
+    }
+    context.update(extra)
+    return context
+
+
+@router.get("/app", response_class=HTMLResponse)
+def app_page(request: Request, admin: CurrentAdmin, db: Session = Depends(get_db)) -> HTMLResponse:
+    return templates.TemplateResponse(request, "admin/app.html", _app_context(admin, db))
+
+
+@router.post("/app", response_class=HTMLResponse)
+def app_upload(
+    request: Request,
+    admin: CurrentAdmin,
+    db: Session = Depends(get_db),
+    version: str = Form(...),
+    apk_file: UploadFile | None = File(None),
+) -> Response:
+    """Publica um APK novo: grava o arquivo e atualiza o registro da versao."""
+    version = (version or "").strip()
+    try:
+        if not version:
+            raise ValueError("Informe a versão do app.")
+        size_bytes, sha256 = save_apk(apk_file)
+    except ValueError as error:
+        return templates.TemplateResponse(
+            request,
+            "admin/app.html",
+            _app_context(admin, db, error=str(error)),
+            status_code=400,
+        )
+
+    publish_release(
+        db,
+        version=version,
+        size_bytes=size_bytes,
+        sha256=sha256,
+        uploaded_by=admin.name,
+    )
+    return _redirect(APP_URL, flash=f"APK {version} publicado. O link de download já aponta para esta versão.")
 
 
 # ---------------------------------------------------------------------------
