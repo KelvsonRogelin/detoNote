@@ -1,7 +1,17 @@
 {% extends "web/base.html" %}
 {% block title %}{{ guide.title }} — DetoNOTE{% endblock %}
-{% block description %}{{ guide.summary or ('Detonado de ' ~ guide.game.title ~ ' no DetoNOTE.') }}{% endblock %}
+{% block description %}{{ (guide.summary or ('Detonado de ' ~ guide.game.title ~ ' no DetoNOTE.'))|striptags|trim|truncate(160, True, '…') }}{% endblock %}
 {% block og_title %}{{ guide.title }} — DetoNOTE{% endblock %}
+{% block og_type %}article{% endblock %}
+{% block og_image %}
+  {% if seo_image_url %}
+  <meta property="og:image" content="{{ seo_image_url }}">
+  <meta property="og:image:alt" content="Capa de {{ guide.game.title }}">
+  {% endif %}
+{% endblock %}
+{% block structured_data %}
+<script type="application/ld+json">{{ structured_data|tojson }}</script>
+{% endblock %}
 
 {% macro section_list(items) %}
 <div class="space-y-5">

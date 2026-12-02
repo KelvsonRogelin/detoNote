@@ -5,11 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}DetoNOTE — sua biblioteca gamer{% endblock %}</title>
   <meta name="description" content="{% block description %}DetoNOTE: organize seu backlog, acompanhe o progresso e encontre detonados passo a passo.{% endblock %}">
+  <meta name="robots" content="{{ robots_content }}">
+  <link rel="canonical" href="{{ canonical_url }}">
 
-  <meta property="og:type" content="website">
+  <meta property="og:type" content="{% block og_type %}website{% endblock %}">
   <meta property="og:site_name" content="DetoNOTE">
-  <meta property="og:title" content="{% block og_title %}DetoNOTE — sua biblioteca gamer{% endblock %}">
-  <meta property="og:description" content="Organize seu backlog, acompanhe o progresso e encontre detonados passo a passo.">
+  <meta property="og:title" content="{% block og_title %}{{ self.title()|striptags|trim }}{% endblock %}">
+  <meta property="og:description" content="{{ self.description()|striptags|trim }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <meta property="og:locale" content="pt_BR">
+  {% block og_image %}{% endblock %}
+  {% block structured_data %}{% endblock %}
 
   <link rel="icon" type="image/png" sizes="32x32" href="/static/img/favicon-32.png?v=3">
   <link rel="apple-touch-icon" sizes="180x180" href="/static/img/apple-touch-icon.png?v=3">

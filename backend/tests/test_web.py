@@ -9,7 +9,10 @@ W6: Desafios e check-in diario (paridade com o app mobile).
 W7: Doacoes (LivePix) - QR Code, link e widget.
 """
 
+import json
+import re
 from datetime import UTC, date, datetime, timedelta
+from xml.etree import ElementTree
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -78,6 +81,192 @@ def _add_guide(
     db.commit()
     db.refresh(guide)
     return guide
+
+
+def _schema_json(response_text: str) -> dict:
+    match = re.search(
+        r'<script type="application/ld\+json">(.*?)</script>',
+        response_text,
+        flags=re.DOTALL,
+    )
+    assert match is not None
+    return json.loads(match.group(1))
+
+
+def test_robots_txt_allows_public_assets_and_blocks_private_areas(client: TestClient) -> None:
+    response = client.get("/robots.txt")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    assert "Allow: /" in response.text
+    assert "Allow: /static/" in response.text
+    assert "Disallow: /admin" in response.text
+    assert "Disallow: /api/" in response.text
+    assert "Disallow: /minha-biblioteca" in response.text
+    assert "Disallow: /perfil" in response.text
+    assert "Disallow: /static" not in response.text
+    assert "Sitemap: https://detonote.com.br/sitemap.xml" in response.text
+
+
+def test_sitemap_contains_only_public_existing_urls_without_duplicates(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    game = _add_game(db_session, title="Hollow Knight", slug="hollow-knight")
+    _add_guide(db_session, game, title="Guia publicado", slug="guia-publicado")
+    _add_guide(
+        db_session,
+        game,
+        title="Rascunho privado",
+        slug="guia-rascunho",
+        status=GuideStatus.DRAFT,
+    )
+    user = User(name="Pessoa", email="privado@example.com", password_hash="nao-usado")
+    db_session.add(user)
+    db_session.flush()
+    db_session.add(
+        UserGame(
+            user_id=user.id,
+            game_id=game.id,
+            status=GameStatus.PLAYING,
+            private_note="anotacao que nao deve ir ao sitemap",
+        )
+    )
+    db_session.commit()
+
+    response = client.get("/sitemap.xml")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/xml")
+    root = ElementTree.fromstring(response.content)
+    namespace = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+    locations = [node.text for node in root.findall("sm:url/sm:loc", namespace)]
+
+    assert "https://detonote.com.br/" in locations
+    assert "https://detonote.com.br/baixar" in locations
+    assert "https://detonote.com.br/jogos" in locations
+    assert "https://detonote.com.br/guias" in locations
+    assert "https://detonote.com.br/doacoes" in locations
+    assert "https://detonote.com.br/jogos/hollow-knight" in locations
+    assert "https://detonote.com.br/guias/guia-publicado" in locations
+    assert "https://detonote.com.br/guias/guia-rascunho" not in locations
+    assert len(locations) == len(set(locations))
+    assert all(location.startswith("https://detonote.com.br/") for location in locations)
+    assert not any(
+        excluded in location
+        for location in locations
+        for excluded in ("/admin", "/api/", "/entrar", "/perfil", "/minha-biblioteca")
+    )
+    assert "privado@example.com" not in response.text
+    assert "anotacao que nao deve ir ao sitemap" not in response.text
+    assert b"lastmod" not in response.content
+
+
+def test_landing_has_canonical_metadata_and_website_schema(client: TestClient) -> None:
+    response = client.get("/")
+
+    assert response.status_code == 200
+    assert response.text.count('rel="canonical"') == 1
+    assert 'rel="canonical" href="https://detonote.com.br/"' in response.text
+    assert 'property="og:url" content="https://detonote.com.br/"' in response.text
+    assert 'property="og:type" content="website"' in response.text
+    schema = _schema_json(response.text)
+    assert schema["@type"] == "WebSite"
+    assert schema["url"] == "https://detonote.com.br/"
+    assert schema["inLanguage"] == "pt-BR"
+
+
+def test_catalog_canonical_omits_search_parameters(client: TestClient) -> None:
+    response = client.get("/jogos", params={"q": "Hades"})
+
+    assert response.status_code == 200
+    assert 'rel="canonical" href="https://detonote.com.br/jogos"' in response.text
+    assert 'property="og:url" content="https://detonote.com.br/jogos"' in response.text
+    assert 'property="og:title" content="Catálogo de jogos — DetoNOTE"' in response.text
+    assert 'name="robots" content="index, follow"' in response.text
+
+
+def test_public_download_and_donation_pages_have_distinct_metadata(client: TestClient) -> None:
+    pages = (
+        ("/baixar", "Baixar o app — DetoNOTE"),
+        ("/doacoes", "Doações — DetoNOTE"),
+    )
+    for path, title in pages:
+        response = client.get(path)
+
+        assert response.status_code == 200
+        assert f"<title>{title}</title>" in response.text
+        assert f'property="og:title" content="{title}"' in response.text
+        assert response.text.count('name="description"') == 1
+        assert response.text.count('property="og:description"') == 1
+        assert response.text.count('rel="canonical"') == 1
+        assert f'property="og:url" content="https://detonote.com.br{path}"' in response.text
+
+
+def test_game_detail_has_specific_open_graph_and_video_game_schema(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    game = _add_game(db_session, title="Celeste", slug="celeste")
+    game.description = "A plataforma de Madeline."
+    game.cover_url = "/static/img/games/celeste.jpg"
+    game.release_date = date(2018, 1, 25)
+    platform = Platform(name="PC", manufacturer="Multiplataforma")
+    db_session.add(platform)
+    db_session.flush()
+    game.platforms.append(GamePlatform(platform_id=platform.id))
+    db_session.commit()
+
+    response = client.get("/jogos/celeste")
+
+    assert response.status_code == 200
+    assert 'rel="canonical" href="https://detonote.com.br/jogos/celeste"' in response.text
+    assert 'property="og:title" content="Celeste — DetoNOTE"' in response.text
+    assert 'property="og:description" content="A plataforma de Madeline."' in response.text
+    assert (
+        'property="og:image" content="https://detonote.com.br/static/img/games/celeste.jpg"'
+        in response.text
+    )
+    schema = _schema_json(response.text)
+    assert schema["@type"] == "VideoGame"
+    assert schema["name"] == "Celeste"
+    assert schema["genre"] == "Plataforma"
+    assert schema["datePublished"] == "2018-01-25"
+    assert schema["gamePlatform"] == ["PC"]
+    assert schema["image"] == "https://detonote.com.br/static/img/games/celeste.jpg"
+
+
+def test_published_guide_has_article_schema_and_private_pages_are_noindex(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    game = _add_game(db_session, title="Hades", slug="hades")
+    guide = _add_guide(db_session, game, title="Guia de Hades", slug="guia-hades")
+    guide.summary = "Caminho para concluir o jogo."
+    db_session.commit()
+
+    response = client.get("/guias/guia-hades")
+
+    assert response.status_code == 200
+    assert 'property="og:type" content="article"' in response.text
+    assert 'rel="canonical" href="https://detonote.com.br/guias/guia-hades"' in response.text
+    assert 'property="og:description" content="Caminho para concluir o jogo."' in response.text
+    schema = _schema_json(response.text)
+    assert schema["@type"] == "Article"
+    assert schema["headline"] == "Guia de Hades"
+    assert schema["about"]["url"] == "https://detonote.com.br/jogos/hades"
+    assert "datePublished" not in schema
+    assert "dateModified" not in schema
+    assert "author" not in schema
+
+    private_page = client.get("/redefinir-senha?token=nao-indexar")
+    assert private_page.status_code == 200
+    assert 'name="robots" content="noindex, nofollow"' in private_page.text
+    assert (
+        'rel="canonical" href="https://detonote.com.br/redefinir-senha"'
+        in private_page.text
+    )
+    assert 'property="og:url" content="https://detonote.com.br/redefinir-senha"' in private_page.text
 
 
 def test_landing_renders_without_games(client: TestClient) -> None:
@@ -340,6 +529,7 @@ def test_games_page_paginates_results(client: TestClient, db_session: Session) -
     first = client.get("/jogos")
 
     assert first.status_code == 200
+    assert 'rel="canonical" href="https://detonote.com.br/jogos"' in first.text
     assert f"{CATALOG_PAGE_SIZE + 1} jogos" in first.text
     assert "Jogo 00" in first.text
     assert "Jogo 24" not in first.text  # A ultima entrada fica na pagina 2.
@@ -348,6 +538,7 @@ def test_games_page_paginates_results(client: TestClient, db_session: Session) -
     second = client.get("/jogos", params={"page": 2})
 
     assert second.status_code == 200
+    assert 'rel="canonical" href="https://detonote.com.br/jogos?page=2"' in second.text
     assert "Jogo 24" in second.text
     assert "Jogo 00" not in second.text
 
@@ -398,6 +589,7 @@ def test_game_detail_unknown_slug_returns_404(client: TestClient) -> None:
     response = client.get("/jogos/nao-existe")
 
     assert response.status_code == 404
+    assert 'name="robots" content="noindex, nofollow"' in response.text
 
 
 def _add_offer(

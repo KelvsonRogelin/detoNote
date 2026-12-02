@@ -14,12 +14,13 @@ mobile, entao a conta e os dados (biblioteca, detonados) sao os mesmos.
 import re
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
+from xml.etree import ElementTree
 
 import qrcode
 import qrcode.image.svg
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 from sqlalchemy import func, or_, select
@@ -97,6 +98,33 @@ LIST_LIMIT = 60
 # Itens por pagina no catalogo de jogos (multiplo do grid de 3 colunas).
 CATALOG_PAGE_SIZE = 24
 
+SEO_ORIGIN = "https://detonote.com.br"
+SITEMAP_NAMESPACE = "http://www.sitemaps.org/schemas/sitemap/0.9"
+ROBOTS_CONTENT = """User-agent: *
+Allow: /
+Allow: /static/
+Disallow: /admin
+Disallow: /api/
+Disallow: /minha-biblioteca
+Disallow: /perfil
+Disallow: /desafios
+Disallow: /suporte
+Disallow: /bem-vindo
+
+Sitemap: https://detonote.com.br/sitemap.xml
+"""
+NOINDEX_PATHS = (
+    "/entrar",
+    "/criar-conta",
+    "/esqueci-senha",
+    "/redefinir-senha",
+    "/minha-biblioteca",
+    "/perfil",
+    "/desafios",
+    "/suporte",
+    "/bem-vindo",
+)
+
 LOGIN_URL = "/entrar"
 REGISTER_URL = "/criar-conta"
 LIBRARY_URL = "/minha-biblioteca"
@@ -142,6 +170,82 @@ def _format_price(cents: int | None, currency: str = "BRL") -> str:
 
 # Disponivel nos templates (ex.: preco das ofertas).
 templates.env.globals["format_price"] = _format_price
+
+
+def _robots_for_path(path: str) -> str:
+    normalized_path = path.rstrip("/") or "/"
+    if any(
+        normalized_path == prefix or normalized_path.startswith(f"{prefix}/")
+        for prefix in NOINDEX_PATHS
+    ):
+        return "noindex, nofollow"
+    return "index, follow"
+
+
+def _public_image_url(image_url: str | None) -> str | None:
+    if not image_url:
+        return None
+    if image_url.startswith("/static/"):
+        return f"{SEO_ORIGIN}{image_url}"
+    parsed = urlsplit(image_url)
+    if parsed.scheme == "https" and parsed.netloc:
+        return image_url
+    return None
+
+
+def _website_schema() -> dict:
+    return {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "DetoNOTE",
+        "url": f"{SEO_ORIGIN}/",
+        "description": "Organize seu backlog, acompanhe o progresso e encontre detonados passo a passo.",
+        "inLanguage": "pt-BR",
+    }
+
+
+def _video_game_schema(game: Game) -> dict:
+    schema = {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": game.title,
+        "url": f"{SEO_ORIGIN}/jogos/{quote(game.slug, safe='-')}",
+    }
+    if game.description:
+        schema["description"] = game.description
+    if game.genre:
+        schema["genre"] = game.genre
+    if game.release_date:
+        schema["datePublished"] = game.release_date.isoformat()
+    platforms = list(dict.fromkeys(link.platform.name for link in game.platforms))
+    if platforms:
+        schema["gamePlatform"] = platforms
+    image_url = _public_image_url(game.cover_url)
+    if image_url:
+        schema["image"] = image_url
+    return schema
+
+
+def _guide_schema(guide: Guide) -> dict:
+    canonical_url = f"{SEO_ORIGIN}/guias/{quote(guide.slug, safe='-')}"
+    schema = {
+        "@context": "https://schema.org",
+        "@type": "Article",
+        "headline": guide.title,
+        "description": guide.summary or f"Detonado de {guide.game.title} no DetoNOTE.",
+        "url": canonical_url,
+        "mainEntityOfPage": {"@type": "WebPage", "@id": canonical_url},
+        "about": {
+            "@type": "VideoGame",
+            "name": guide.game.title,
+            "url": f"{SEO_ORIGIN}/jogos/{quote(guide.game.slug, safe='-')}",
+        },
+        "inLanguage": "pt-BR",
+    }
+    image_url = _public_image_url(guide.game.cover_url)
+    if image_url:
+        schema["image"] = image_url
+    return schema
 
 
 # Progresso em marcos ancorados (modelo A'): 5 estagios nomeados.
@@ -201,6 +305,8 @@ def _context(
         "active": active,
         "player": player,
         "app_download_url": settings.app_download_url,
+        "canonical_url": f"{SEO_ORIGIN}{request.url.path}",
+        "robots_content": _robots_for_path(request.url.path),
     }
     context.update(extra)
     return context
@@ -228,7 +334,7 @@ def _not_found(request: Request, player: User | None = None) -> HTMLResponse:
     return templates.TemplateResponse(
         request,
         "web/not_found.html",
-        _context(request, active="", player=player),
+        _context(request, active="", player=player, robots_content="noindex, nofollow"),
         status_code=404,
     )
 
@@ -281,6 +387,47 @@ def _qr_svg(data: str) -> str:
     # Remove o tamanho fixo para o SVG ocupar o container (100% x 100%).
     svg = re.sub(r'\s(?:width|height)="[^"]*"', "", svg, count=2)
     return svg.replace("<svg", '<svg class="h-full w-full"', 1)
+
+
+@router.get("/robots.txt", response_class=PlainTextResponse)
+def robots_txt() -> PlainTextResponse:
+    return PlainTextResponse(ROBOTS_CONTENT)
+
+
+@router.get("/sitemap.xml")
+def sitemap_xml(db: Session = Depends(get_db)) -> Response:
+    """Gera o sitemap apenas com páginas públicas que existem no banco."""
+    ElementTree.register_namespace("", SITEMAP_NAMESPACE)
+    urlset = ElementTree.Element(f"{{{SITEMAP_NAMESPACE}}}urlset")
+    paths = ["/", "/baixar", "/jogos", "/guias", "/doacoes"]
+    paths.extend(
+        f"/jogos/{quote(slug, safe='-')}"
+        for slug in db.scalars(select(Game.slug).order_by(Game.slug)).all()
+        if slug
+    )
+    paths.extend(
+        f"/guias/{quote(slug, safe='-')}"
+        for slug in db.scalars(
+            select(Guide.slug)
+            .where(Guide.status == GuideStatus.PUBLISHED)
+            .order_by(Guide.slug)
+        ).all()
+        if slug
+    )
+
+    seen: set[str] = set()
+    for path in paths:
+        location = f"{SEO_ORIGIN}{path}"
+        if location in seen:
+            continue
+        seen.add(location)
+        url_element = ElementTree.SubElement(urlset, f"{{{SITEMAP_NAMESPACE}}}url")
+        ElementTree.SubElement(url_element, f"{{{SITEMAP_NAMESPACE}}}loc").text = location
+
+    return Response(
+        content=ElementTree.tostring(urlset, encoding="utf-8", xml_declaration=True),
+        media_type="application/xml",
+    )
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -382,6 +529,7 @@ def landing(
             featured=featured,
             featured_guides=featured_guides,
             stats=stats,
+            structured_data=_website_schema(),
         ),
     )
 
@@ -511,10 +659,21 @@ def games_catalog(
             db.scalars(select(UserGame.game_id).where(UserGame.user_id == player.id)).all()
         )
 
+    canonical_url = f"{SEO_ORIGIN}/jogos"
+    if (
+        current_page > 1
+        and not term
+        and platform_value is None
+        and not genre_term
+        and not new_releases
+    ):
+        canonical_url = f"{SEO_ORIGIN}/jogos?page={current_page}"
+
     context = _context(
         request,
         active="/jogos",
         player=player,
+        canonical_url=canonical_url,
         games=games,
         total=total,
         page=current_page,
@@ -566,6 +725,8 @@ def game_detail(
             library_entry=library_entry,
             offers=offers,
             best_offer_id=best_offer_id,
+            seo_image_url=_public_image_url(game.cover_url),
+            structured_data=_video_game_schema(game),
         ),
     )
 
@@ -638,7 +799,15 @@ def guide_detail(
     return templates.TemplateResponse(
         request,
         "web/guide_detail.html",
-        _context(request, active="/guias", player=player, guide=guide, sections=guide.sections),
+        _context(
+            request,
+            active="/guias",
+            player=player,
+            guide=guide,
+            sections=guide.sections,
+            seo_image_url=_public_image_url(guide.game.cover_url),
+            structured_data=_guide_schema(guide),
+        ),
     )
 
 

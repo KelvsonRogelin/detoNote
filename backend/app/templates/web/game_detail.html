@@ -1,7 +1,16 @@
 {% extends "web/base.html" %}
 {% block title %}{{ game.title }} — DetoNOTE{% endblock %}
-{% block description %}{{ game.description or ('Detalhes de ' ~ game.title ~ ' no catálogo do DetoNOTE.') }}{% endblock %}
+{% block description %}{{ (game.description or ('Detalhes de ' ~ game.title ~ ' no catálogo do DetoNOTE.'))|striptags|trim|truncate(160, True, '…') }}{% endblock %}
 {% block og_title %}{{ game.title }} — DetoNOTE{% endblock %}
+{% block og_image %}
+  {% if seo_image_url %}
+  <meta property="og:image" content="{{ seo_image_url }}">
+  <meta property="og:image:alt" content="Capa de {{ game.title }}">
+  {% endif %}
+{% endblock %}
+{% block structured_data %}
+<script type="application/ld+json">{{ structured_data|tojson }}</script>
+{% endblock %}
 
 {% block content %}
 <section class="mx-auto max-w-5xl px-5 pt-12 sm:pt-16">

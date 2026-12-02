@@ -1,5 +1,9 @@
 {% extends "web/base.html" %}
 {% block title %}DetoNOTE — organize sua biblioteca gamer{% endblock %}
+{% block description %}Organize seu backlog, acompanhe o progresso e encontre detonados passo a passo. Sua biblioteca sincronizada entre o portal e o app.{% endblock %}
+{% block structured_data %}
+<script type="application/ld+json">{{ structured_data|tojson }}</script>
+{% endblock %}
 
 {% block content %}
 {# A user-controlled carousel keeps the main pitch and product previews together. #}
