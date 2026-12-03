@@ -25,6 +25,16 @@ coverage.xml
 # APK de teste servido pelo portal (artefato de build, nao versionar)
 backend/app/static/downloads/*.apk
 
+# Capas de jogos enviadas pelo backoffice (dados do usuario: nao versionar).
+# Apenas as capas de exemplo do seed continuam versionadas.
+backend/app/static/img/games/*.jpg
+backend/app/static/img/games/*.jpeg
+backend/app/static/img/games/*.png
+backend/app/static/img/games/*.webp
+!backend/app/static/img/games/hollow-knight.jpg
+!backend/app/static/img/games/celeste.jpg
+!backend/app/static/img/games/baldurs-gate-3.jpg
+
 # Variáveis de ambiente
 .env
 .env.local

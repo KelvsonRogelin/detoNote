@@ -176,6 +176,12 @@ def _unique_guide_slug(db: Session, base: str, *, exclude_id: int | None = None)
         counter += 1
 
 
+# Nome gerado por `_save_game_cover` (32 hexadecimais + extensao). Identificar
+# esse padrao permite apagar apenas capas enviadas pelo backoffice, sem tocar
+# nas capas de exemplo versionadas no repositorio.
+UPLOADED_COVER_PATTERN = re.compile(r"^[0-9a-f]{32}\.(?:jpg|jpeg|png|webp)$")
+
+
 def _save_game_cover(upload: UploadFile | None) -> str | None:
     """Valida e salva uma capa local com nome aleatorio e extensao confiavel."""
     if upload is None or not upload.filename:
@@ -198,6 +204,39 @@ def _save_game_cover(upload: UploadFile | None) -> str | None:
     filename = f"{uuid4().hex}.{extension}"
     (COVER_DIRECTORY / filename).write_bytes(content)
     return f"/static/img/games/{filename}"
+
+
+def _remove_game_cover(
+    db: Session, cover_url: str | None, *, exclude_game_id: int | None = None
+) -> None:
+    """Apaga do disco uma capa enviada pelo backoffice que ficou orfa.
+
+    So remove arquivos com o padrao gerado por `_save_game_cover`, dentro de
+    COVER_DIRECTORY e que nao esteja mais referenciado por outro jogo. Capas de
+    exemplo do repositorio, URLs externas e nomes fora do padrao sao preservados.
+    """
+    if not cover_url or not cover_url.startswith("/static/img/games/"):
+        return
+    filename = cover_url.rsplit("/", 1)[-1]
+    if not UPLOADED_COVER_PATTERN.fullmatch(filename):
+        return
+
+    directory = COVER_DIRECTORY.resolve()
+    path = (COVER_DIRECTORY / filename).resolve()
+    if path.parent != directory:
+        return
+
+    stmt = select(Game.id).where(Game.cover_url == cover_url)
+    if exclude_game_id is not None:
+        stmt = stmt.where(Game.id != exclude_game_id)
+    if db.scalar(stmt) is not None:
+        return
+
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        # Falha ao remover o arquivo nao deve impedir a operacao principal.
+        pass
 
 
 def _all_platforms(db: Session) -> list[Platform]:
@@ -655,6 +694,7 @@ def game_update(
             status_code=400,
         )
 
+    previous_cover = game.cover_url
     game.title = title.strip()
     game.slug = _unique_slug(db, slug or title, exclude_id=game.id)
     game.genre = _clean(genre)
@@ -665,6 +705,9 @@ def game_update(
     game.description = _clean(description)
     _sync_platforms(db, game, platform_ids)
     db.commit()
+    # Capa trocada ou removida: apaga o arquivo antigo, se ele ficou orfao.
+    if game.cover_url != previous_cover:
+        _remove_game_cover(db, previous_cover, exclude_game_id=game.id)
     return _redirect(GAMES_URL, flash="Alterações do jogo salvas com sucesso.")
 
 
@@ -676,8 +719,11 @@ def game_delete(
 ) -> RedirectResponse:
     game = db.get(Game, game_id)
     if game is not None:
+        cover_url = game.cover_url
         db.delete(game)
         db.commit()
+        # Remove a capa enviada junto com o jogo, se ela nao for usada por outro.
+        _remove_game_cover(db, cover_url)
         return _redirect(GAMES_URL, flash="Jogo excluído.")
     return _redirect(GAMES_URL, flash="Jogo não encontrado.", level="error")
 

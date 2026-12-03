@@ -164,6 +164,154 @@ def test_create_game_rejects_non_image_upload(
     assert _get_game(db_session, "jogo-novo") is None
 
 
+def test_create_game_creates_cover_directory_when_missing(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch,
+    tmp_path,
+) -> None:
+    _login_admin(client, db_session)
+    covers = tmp_path / "games" / "capas"
+    monkeypatch.setattr(admin_routes, "COVER_DIRECTORY", covers)
+    assert not covers.exists()
+
+    response = client.post(
+        "/admin/jogos/novo",
+        data={"title": "Jogo Novo"},
+        files={"cover_file": ("capa.png", b"\x89PNG\r\n\x1a\n", "image/png")},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    game = _get_game(db_session, "jogo-novo")
+    assert game is not None
+    assert game.cover_url is not None
+    assert covers.is_dir()
+    assert (covers / game.cover_url.rsplit("/", 1)[-1]).is_file()
+
+
+def test_edit_game_replaces_cover_file(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch,
+    tmp_path,
+) -> None:
+    _login_admin(client, db_session)
+    monkeypatch.setattr(admin_routes, "COVER_DIRECTORY", tmp_path)
+
+    client.post(
+        "/admin/jogos/novo",
+        data={"title": "Jogo Novo"},
+        files={"cover_file": ("capa.jpg", b"\xff\xd8\xff\xd9", "image/jpeg")},
+        follow_redirects=False,
+    )
+    game = _get_game(db_session, "jogo-novo")
+    assert game is not None
+    assert game.cover_url is not None
+    old_cover = game.cover_url
+    old_file = tmp_path / old_cover.rsplit("/", 1)[-1]
+    assert old_file.is_file()
+
+    response = client.post(
+        f"/admin/jogos/{game.id}/editar",
+        data={"title": "Jogo Novo"},
+        files={"cover_file": ("nova.png", b"\x89PNG\r\n\x1a\n", "image/png")},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    db_session.expire_all()
+    updated = _get_game(db_session, "jogo-novo")
+    assert updated is not None
+    assert updated.cover_url is not None
+    assert updated.cover_url != old_cover
+    assert (tmp_path / updated.cover_url.rsplit("/", 1)[-1]).is_file()
+    # A capa antiga sai do disco junto com a troca.
+    assert not old_file.exists()
+
+
+def test_delete_game_removes_uploaded_cover_file(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch,
+    tmp_path,
+) -> None:
+    _login_admin(client, db_session)
+    monkeypatch.setattr(admin_routes, "COVER_DIRECTORY", tmp_path)
+
+    client.post(
+        "/admin/jogos/novo",
+        data={"title": "Jogo Novo"},
+        files={"cover_file": ("capa.jpg", b"\xff\xd8\xff\xd9", "image/jpeg")},
+        follow_redirects=False,
+    )
+    game = _get_game(db_session, "jogo-novo")
+    assert game is not None
+    assert game.cover_url is not None
+    cover_file = tmp_path / game.cover_url.rsplit("/", 1)[-1]
+    assert cover_file.is_file()
+
+    response = client.post(f"/admin/jogos/{game.id}/excluir", follow_redirects=False)
+
+    assert response.status_code == 303
+    assert not cover_file.exists()
+
+
+def test_delete_game_keeps_cover_used_by_another_game(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch,
+    tmp_path,
+) -> None:
+    _login_admin(client, db_session)
+    monkeypatch.setattr(admin_routes, "COVER_DIRECTORY", tmp_path)
+
+    client.post(
+        "/admin/jogos/novo",
+        data={"title": "Jogo A"},
+        files={"cover_file": ("capa.jpg", b"\xff\xd8\xff\xd9", "image/jpeg")},
+        follow_redirects=False,
+    )
+    game = _get_game(db_session, "jogo-a")
+    assert game is not None
+    assert game.cover_url is not None
+    cover_file = tmp_path / game.cover_url.rsplit("/", 1)[-1]
+    assert cover_file.is_file()
+
+    # Outro jogo reaproveita a mesma capa: o arquivo nao pode ser apagado.
+    db_session.add(Game(title="Jogo B", slug="jogo-b", cover_url=game.cover_url))
+    db_session.commit()
+
+    client.post(f"/admin/jogos/{game.id}/excluir", follow_redirects=False)
+
+    assert cover_file.is_file()
+
+
+def test_delete_game_keeps_seed_cover_file(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch,
+    tmp_path,
+) -> None:
+    _login_admin(client, db_session)
+    monkeypatch.setattr(admin_routes, "COVER_DIRECTORY", tmp_path)
+
+    # Capa de exemplo versionada no repositorio (nome fora do padrao de upload).
+    seeded = tmp_path / "hollow-knight.jpg"
+    seeded.write_bytes(b"\xff\xd8\xff\xd9")
+    game = Game(
+        title="Hollow Knight",
+        slug="hollow-knight",
+        cover_url="/static/img/games/hollow-knight.jpg",
+    )
+    db_session.add(game)
+    db_session.commit()
+
+    client.post(f"/admin/jogos/{game.id}/excluir", follow_redirects=False)
+
+    assert seeded.is_file()
+
+
 def test_create_game_requires_title(client: TestClient, db_session: Session) -> None:
     _login_admin(client, db_session)
 

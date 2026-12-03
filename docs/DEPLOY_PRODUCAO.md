@@ -23,7 +23,7 @@ Não substitua arquivos de produção por cópias do GitHub sem comparar e prese
 | Inicialização do app | A configuração da VPS foi informada como usando `exec uvicorn`, workers e volumes persistentes. | O Compose atual executa `alembic upgrade head && uvicorn ...`; não contém `exec` antes de `uvicorn`. | Compare a configuração local da VPS com a versão recebida. Não remova `exec`, workers nem volumes por substituição automática. |
 | Workers | O Compose versionado lê `UVICORN_WORKERS`, com padrão `2`. | O valor efetivo configurado na VPS não foi inspecionado. | Preserve e confirme o valor local sem divulgar o conteúdo do `.env`. |
 | `.env` | Existe configuração própria de produção, incluindo o domínio e segredos. | O arquivo não é versionado e seus valores não foram inspecionados. | Nunca sobrescreva, substitua ou versione esse arquivo. |
-| Volumes | Devem persistir entre atualizações. | O Compose versionado declara `pgdata`, `apk_downloads`, `support_uploads`, `caddy_data` e `caddy_config`. | Confirme os mounts após o deploy. Não remova nem recrie volumes. |
+| Volumes | Devem persistir entre atualizações. | O Compose versionado declara `pgdata`, `game_covers` (externo), `apk_downloads`, `support_uploads`, `caddy_data` e `caddy_config`. | Confirme os mounts após o deploy. Não remova nem recrie volumes. |
 
 O nome físico dos volumes Docker pode receber um prefixo do projeto Compose. Use `docker compose` e inspecione os mounts; não presuma o nome físico nem crie volumes substitutos.
 
@@ -33,7 +33,7 @@ O nome físico dos volumes Docker pode receber um prefixo do projeto Compose. Us
 - `/opt/detonote/Caddyfile`: contém a configuração de HTTPS e o redirecionamento `www` específico da VPS. Preserve o arquivo e compare-o com o recebido do GitHub.
 - `/opt/detonote/docker-compose.yml`: preserve migração Alembic na inicialização, `exec uvicorn` conforme configuração da VPS, quantidade de workers e todos os volumes persistentes.
 - Backups de PostgreSQL, APKs de versões anteriores e cópias de configuração: nunca sobrescreva um arquivo existente nem apague backups antigos. Cada backup deve ter caminho e nome exclusivos.
-- Volumes Compose: `pgdata`, `apk_downloads`, `support_uploads`, `caddy_data` e `caddy_config`. São recursos persistentes, não artefatos descartáveis de build.
+- Volumes Compose: `pgdata`, `game_covers`, `apk_downloads`, `support_uploads`, `caddy_data` e `caddy_config`. São recursos persistentes, não artefatos descartáveis de build. O volume `game_covers` é **externo** (`detonote_game_covers`): não é criado nem removido pelo Compose.
 - Chaves e arquivos de assinatura Android, como `upload-keystore.jks` e `key.properties`: não pertencem ao Git nem à VPS de aplicação. Mantenha-os protegidos no ambiente de build.
 
 **Proibido em atualizações normais:**
@@ -173,7 +173,7 @@ Confirme visualmente no `docker-compose.yml` final que continuam presentes:
 - A condição `service_healthy` para iniciar o app.
 - A execução de `alembic upgrade head` antes do Uvicorn.
 - `exec uvicorn`, workers e cabeçalhos de proxy da instalação da VPS.
-- Os mounts de APK e anexos de suporte e os volumes do banco/Caddy.
+- Os mounts de APK, capas de jogos e anexos de suporte e os volumes do banco/Caddy.
 
 **Divergência conhecida:** a versão versionada inspecionada executa `uvicorn` sem `exec`. A VPS foi informada como usando `exec uvicorn`. Não trate esses estados como equivalentes; confira o arquivo final que será usado no servidor.
 
@@ -333,8 +333,9 @@ Esta tabela descreve o `docker-compose.yml` do repositório inspecionado. Ela n�
 | `db` | `postgres:17-alpine`, health check `pg_isready`, volume lógico `pgdata` |
 | `app` | Migração Alembic antes do Uvicorn; proxy headers; workers por `UVICORN_WORKERS`, padrão `2` |
 | APK | `apk_downloads:/app/app/static/downloads` |
+| Capas dos jogos | `game_covers:/app/app/static/img/games` (volume externo `detonote_game_covers`) |
 | Anexos de suporte | `support_uploads:/app/app/static/img/support` |
 | Caddy | Portas 80/443; `Caddyfile` montado somente leitura; `caddy_data` e `caddy_config` persistentes |
-| Outros volumes | `pgdata`, `apk_downloads`, `support_uploads`, `caddy_data`, `caddy_config` |
+| Outros volumes | `pgdata`, `game_covers`, `apk_downloads`, `support_uploads`, `caddy_data`, `caddy_config` |
 
 No Compose versionado, o comando do app usa `sh -c "alembic upgrade head && uvicorn ..."`, sem `exec`. O `Caddyfile` versionado usa `{$DOMAIN}` e faz reverse proxy para `app:8000`, sem bloco explícito de redirecionamento `www`. Essas divergências precisam permanecer visíveis durante a revisão de cada atualização.

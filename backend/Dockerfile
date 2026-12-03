@@ -15,11 +15,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Codigo da aplicacao.
 COPY . .
 
-# Roda sem privilegios. As pastas dos volumes nomeados (anexos de suporte e APK
-# publicado pelo backoffice) sao criadas aqui para que os volumes herdem as
-# permissoes do usuario sem privilegios (uid 1000) no primeiro uso.
+# Roda sem privilegios. As pastas dos volumes nomeados (capas dos jogos, anexos
+# de suporte e APK publicado pelo backoffice) sao criadas aqui para que os
+# volumes herdem as permissoes do usuario sem privilegios (uid 1000) no primeiro
+# uso, permitindo escrita/leitura sem ajuste manual no host.
 RUN useradd --create-home --uid 1000 detonote \
-    && mkdir -p app/static/img/support app/static/downloads \
+    && mkdir -p app/static/img/games app/static/img/support app/static/downloads \
     && chown -R detonote:detonote /app
 USER detonote
 

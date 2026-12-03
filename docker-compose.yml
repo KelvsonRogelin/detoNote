@@ -73,6 +73,10 @@ services:
     expose:
       - "8000"
     volumes:
+      # Capas dos jogos enviadas pelo backoffice. Volume externo (criado no host
+      # com `docker volume create detonote_game_covers`): fica fora do ciclo de
+      # vida do container, entao as imagens sobrevivem aos redeploys.
+      - game_covers:/app/app/static/img/games
       # APK publicado pelo backoffice em /admin/app. Volume nomeado: herda o
       # dono detonote (uid 1000) da imagem, entao o upload grava sem ajuste de
       # permissao no host, e o arquivo sobrevive aos redeploys.
@@ -102,3 +106,7 @@ volumes:
   caddy_config:
   support_uploads:
   apk_downloads:
+  # Gerenciado fora do Compose (nao e removido por `docker compose down -v`).
+  game_covers:
+    external: true
+    name: detonote_game_covers
