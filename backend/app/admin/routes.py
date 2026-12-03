@@ -20,9 +20,11 @@ from app.core.releases import APK_URL_PATH, MAX_APK_BYTES, current_release, publ
 from app.core.security import verify_password
 from app.db.session import get_db
 from app.models import (
+    Edition,
     Game,
     GameOffer,
     GamePlatform,
+    Genre,
     Guide,
     GuideSection,
     GuideStatus,
@@ -44,6 +46,8 @@ router = APIRouter(prefix="/admin", include_in_schema=False)
 LOGIN_URL = "/admin/login"
 GAMES_URL = "/admin/jogos"
 PLATFORMS_URL = "/admin/plataformas"
+GENRES_URL = "/admin/generos"
+EDITIONS_URL = "/admin/edicoes"
 SUPPORT_URL = "/admin/suporte"
 APP_URL = "/admin/app"
 MAX_COVER_BYTES = 5 * 1024 * 1024
@@ -200,6 +204,14 @@ def _all_platforms(db: Session) -> list[Platform]:
     return list(db.scalars(select(Platform).order_by(Platform.name)).all())
 
 
+def _all_genres(db: Session) -> list[Genre]:
+    return list(db.scalars(select(Genre).order_by(Genre.name)).all())
+
+
+def _all_editions(db: Session) -> list[Edition]:
+    return list(db.scalars(select(Edition).order_by(Edition.name)).all())
+
+
 def _sync_platforms(db: Session, game: Game, platform_ids: list[int]) -> None:
     """Deixa as plataformas do jogo exatamente iguais as marcadas no formulario."""
     desired = set(platform_ids)
@@ -234,6 +246,8 @@ def _game_form_context(
         "active": "games",
         "game": game,
         "all_platforms": _all_platforms(db),
+        "all_genres": _all_genres(db),
+        "all_editions": _all_editions(db),
         "selected_platforms": selected,
         "offers": game.offers if game is not None else [],
         "error": error,
@@ -484,7 +498,6 @@ def game_create(
     cover_url: str = Form(""),
     cover_file: UploadFile | None = File(None),
     release_date: str = Form(""),
-    is_new_release: str | None = Form(None),
     description: str = Form(""),
     platform_ids: list[int] = Form(default=[]),
     db: Session = Depends(get_db),
@@ -505,7 +518,6 @@ def game_create(
                     "developer": developer,
                     "publisher": publisher,
                     "cover_url": cover_url,
-                    "is_new_release": is_new_release == "on",
                     "release_date": release_date,
                     "description": description,
                     "platform_ids": platform_ids,
@@ -532,7 +544,6 @@ def game_create(
                     "developer": developer,
                     "publisher": publisher,
                     "cover_url": cover_url,
-                    "is_new_release": is_new_release == "on",
                     "release_date": release_date,
                     "description": description,
                     "platform_ids": platform_ids,
@@ -549,7 +560,6 @@ def game_create(
         publisher=_clean(publisher),
         cover_url=uploaded_cover or _clean(cover_url),
         release_date=_parse_date(release_date),
-        is_new_release=is_new_release == "on",
         description=_clean(description),
     )
     db.add(game)
@@ -587,7 +597,6 @@ def game_update(
     cover_url: str = Form(""),
     cover_file: UploadFile | None = File(None),
     release_date: str = Form(""),
-    is_new_release: str | None = Form(None),
     description: str = Form(""),
     platform_ids: list[int] = Form(default=[]),
     db: Session = Depends(get_db),
@@ -612,7 +621,6 @@ def game_update(
                     "developer": developer,
                     "publisher": publisher,
                     "cover_url": cover_url,
-                    "is_new_release": is_new_release == "on",
                     "release_date": release_date,
                     "description": description,
                     "platform_ids": platform_ids,
@@ -639,7 +647,6 @@ def game_update(
                     "developer": developer,
                     "publisher": publisher,
                     "cover_url": cover_url,
-                    "is_new_release": is_new_release == "on",
                     "release_date": release_date,
                     "description": description,
                     "platform_ids": platform_ids,
@@ -655,7 +662,6 @@ def game_update(
     game.publisher = _clean(publisher)
     game.cover_url = uploaded_cover or _clean(cover_url)
     game.release_date = _parse_date(release_date)
-    game.is_new_release = is_new_release == "on"
     game.description = _clean(description)
     _sync_platforms(db, game, platform_ids)
     db.commit()
@@ -834,6 +840,140 @@ def platform_delete(
         db.commit()
         return _redirect(PLATFORMS_URL, flash="Plataforma excluída.")
     return _redirect(PLATFORMS_URL, flash="Plataforma não encontrada.", level="error")
+
+
+# ---------------------------------------------------------------------------
+# Catalogo: generos
+# ---------------------------------------------------------------------------
+
+
+@router.get("/generos", response_class=HTMLResponse)
+def genres_page(request: Request, admin: CurrentAdmin, db: Session = Depends(get_db)) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request,
+        "admin/genres.html",
+        {"admin": admin, "active": "genres", "genres": _all_genres(db), "error": None},
+    )
+
+
+@router.post("/generos", response_class=HTMLResponse)
+def genre_create(
+    request: Request,
+    admin: CurrentAdmin,
+    name: str = Form(...),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    name = name.strip()
+    if not name:
+        return templates.TemplateResponse(
+            request,
+            "admin/genres.html",
+            {
+                "admin": admin,
+                "active": "genres",
+                "genres": _all_genres(db),
+                "error": "O nome do gênero é obrigatório.",
+            },
+            status_code=400,
+        )
+
+    if db.scalar(select(Genre.id).where(func.lower(Genre.name) == name.lower())) is not None:
+        return templates.TemplateResponse(
+            request,
+            "admin/genres.html",
+            {
+                "admin": admin,
+                "active": "genres",
+                "genres": _all_genres(db),
+                "error": "Já existe um gênero com esse nome.",
+            },
+            status_code=409,
+        )
+
+    db.add(Genre(name=name))
+    db.commit()
+    return _redirect(GENRES_URL, flash="Gênero cadastrado com sucesso.")
+
+
+@router.post("/generos/{genre_id}/excluir")
+def genre_delete(
+    genre_id: int,
+    admin: CurrentAdmin,
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    genre = db.get(Genre, genre_id)
+    if genre is not None:
+        db.delete(genre)
+        db.commit()
+        return _redirect(GENRES_URL, flash="Gênero excluído.")
+    return _redirect(GENRES_URL, flash="Gênero não encontrado.", level="error")
+
+
+# ---------------------------------------------------------------------------
+# Catalogo: edicoes
+# ---------------------------------------------------------------------------
+
+
+@router.get("/edicoes", response_class=HTMLResponse)
+def editions_page(request: Request, admin: CurrentAdmin, db: Session = Depends(get_db)) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request,
+        "admin/editions.html",
+        {"admin": admin, "active": "editions", "editions": _all_editions(db), "error": None},
+    )
+
+
+@router.post("/edicoes", response_class=HTMLResponse)
+def edition_create(
+    request: Request,
+    admin: CurrentAdmin,
+    name: str = Form(...),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    name = name.strip()
+    if not name:
+        return templates.TemplateResponse(
+            request,
+            "admin/editions.html",
+            {
+                "admin": admin,
+                "active": "editions",
+                "editions": _all_editions(db),
+                "error": "O nome da edição é obrigatório.",
+            },
+            status_code=400,
+        )
+
+    if db.scalar(select(Edition.id).where(func.lower(Edition.name) == name.lower())) is not None:
+        return templates.TemplateResponse(
+            request,
+            "admin/editions.html",
+            {
+                "admin": admin,
+                "active": "editions",
+                "editions": _all_editions(db),
+                "error": "Já existe uma edição com esse nome.",
+            },
+            status_code=409,
+        )
+
+    db.add(Edition(name=name))
+    db.commit()
+    return _redirect(EDITIONS_URL, flash="Edição cadastrada com sucesso.")
+
+
+@router.post("/edicoes/{edition_id}/excluir")
+def edition_delete(
+    edition_id: int,
+    admin: CurrentAdmin,
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    edition = db.get(Edition, edition_id)
+    if edition is not None:
+        db.delete(edition)
+        db.commit()
+        return _redirect(EDITIONS_URL, flash="Edição excluída.")
+    return _redirect(EDITIONS_URL, flash="Edição não encontrada.", level="error")
 
 
 # ---------------------------------------------------------------------------

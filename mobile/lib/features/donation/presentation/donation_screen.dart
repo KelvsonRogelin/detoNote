@@ -8,6 +8,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/network/api_scope.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/gh_shape.dart';
+import '../../../shared/widgets/back_to_home_button.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../data/donation_repository.dart';
 
@@ -16,10 +17,13 @@ import '../data/donation_repository.dart';
 /// O link vem do backend (`GET /donations`), entao trocar a variavel
 /// `DONATION_URL` no servidor muda o destino sem atualizar o app.
 class DonationScreen extends StatefulWidget {
-  const DonationScreen({super.key, this.repository});
+  const DonationScreen({super.key, this.repository, this.onBack});
 
   /// Repositorio injetavel (testes). Quando nulo, usa o [ApiClient] do app.
   final DonationRepository? repository;
+
+  /// Seta de voltar para a Home (a aba de doações fica fora da Home).
+  final VoidCallback? onBack;
 
   @override
   State<DonationScreen> createState() => _DonationScreenState();
@@ -89,7 +93,12 @@ class _DonationScreenState extends State<DonationScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Doações')),
+      appBar: AppBar(
+        leading: widget.onBack == null
+            ? null
+            : BackToHomeButton(onPressed: widget.onBack!),
+        title: const Text('Doações'),
+      ),
       body: SafeArea(child: _body()),
     );
   }

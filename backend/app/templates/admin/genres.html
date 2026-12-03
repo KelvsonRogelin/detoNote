@@ -1,0 +1,64 @@
+{% extends "admin/base.html" %}
+{% block title %}Gêneros — DetoNOTE Backoffice{% endblock %}
+{% block heading %}Gêneros{% endblock %}
+{% block subheading %}Lista de gêneros usada no cadastro de jogos{% endblock %}
+
+{% block content %}
+{% set field_class = "chamfer-sm w-full border border-line/10 bg-canvas px-3 py-2 text-sm text-fg placeholder:text-faint focus:border-brand focus:outline-none" %}
+{% set label_class = "lbl mb-1 block text-muted" %}
+
+<section class="chamfer border border-line/5 bg-surface">
+  <header class="border-b border-line/5 px-5 py-3">
+    <h2 class="text-sm font-semibold text-fg">Novo gênero</h2>
+    <p class="text-xs text-faint">O gênero fica disponível em uma lista no formulário do jogo.</p>
+  </header>
+  <form method="post" action="/admin/generos" class="space-y-4 p-5">
+    <div class="max-w-md">
+      <label class="{{ label_class }}" for="name">Nome *</label>
+      <input class="{{ field_class }}" id="name" name="name" required maxlength="80" placeholder="Ex.: Metroidvania">
+    </div>
+    <div class="flex justify-end">
+      <button type="submit" class="chamfer-sm bg-brand px-4 py-1.5 text-sm font-semibold text-onbrand hover:bg-brand-deep">Adicionar</button>
+    </div>
+  </form>
+</section>
+
+<section class="chamfer border border-line/5 bg-surface">
+  <header class="border-b border-line/5 px-5 py-3">
+    <h2 class="text-sm font-semibold text-fg">{{ genres|length }} gênero(s)</h2>
+  </header>
+
+  {% if genres %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-left text-sm">
+      <thead class="text-xs uppercase tracking-wide text-faint">
+        <tr>
+          <th class="px-5 py-2 font-medium">Nome</th>
+          <th class="px-5 py-2 text-right font-medium">Ações</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-line/5">
+        {% for genre in genres %}
+        <tr class="hover:bg-overlay/[0.03]">
+          <td class="px-5 py-3 font-medium text-fg">{{ genre.name }}</td>
+          <td class="px-5 py-3 text-right">
+            <form method="post" action="/admin/generos/{{ genre.id }}/excluir"
+                  data-confirm-title="Excluir gênero"
+                  data-confirm-action="Excluir gênero"
+                  data-confirm="Excluir o gênero “{{ genre.name }}”? Os jogos já cadastrados não serão alterados.">
+              <button type="submit" class="chamfer-sm border border-danger/30 px-2.5 py-1 text-xs text-danger hover:bg-danger/10">Excluir</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="px-5 py-12 text-center">
+    <p class="text-sm text-muted">Nenhum gênero cadastrado.</p>
+    <p class="mt-1 text-xs text-faint">Use o formulário acima para criar o primeiro.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

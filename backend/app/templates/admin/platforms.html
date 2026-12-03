@@ -12,9 +12,6 @@
     <h2 class="text-sm font-semibold text-fg">Nova plataforma</h2>
   </header>
   <form method="post" action="/admin/plataformas" class="space-y-4 p-5">
-    {% if error %}
-    <div class="chamfer-sm border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{{ error }}</div>
-    {% endif %}
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <div>
         <label class="{{ label_class }}" for="name">Nome *</label>

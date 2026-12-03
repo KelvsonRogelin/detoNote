@@ -132,13 +132,15 @@
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
             <p class="truncate text-sm font-semibold text-fg">{{ offer.store }}</p>
+            {% if offer.platform %}
+            <span class="chamfer-sm bg-brand/15 px-2 py-0.5 text-[11px] font-medium text-brandink">{{ offer.platform.name }}</span>
+            {% endif %}
             {% if offer.id == best_offer_id %}
             <span class="chamfer-sm bg-success/15 px-2 py-0.5 text-[11px] font-medium text-success">Melhor preço</span>
             {% endif %}
           </div>
           <p class="mt-1 text-xs text-muted">
             {% if offer.price_cents is not none %}{{ format_price(offer.price_cents, offer.currency) }}{% else %}Ver preço na loja{% endif %}
-            {% if offer.platform %} · {{ offer.platform.name }}{% endif %}
             {% if offer.edition %} · {{ offer.edition }}{% endif %}
           </p>
         </div>

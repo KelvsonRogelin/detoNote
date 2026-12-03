@@ -19,10 +19,17 @@ const int _maxAttachmentBytes = 5 * 1024 * 1024;
 /// Tela de Suporte: abre um chamado (bug, inclusao de jogo ou duvidas) e lista
 /// os chamados ja enviados pelo jogador.
 class SupportScreen extends StatefulWidget {
-  const SupportScreen({super.key, this.initialType = SupportType.bug});
+  const SupportScreen({
+    super.key,
+    this.initialType = SupportType.bug,
+    this.initialSubject = '',
+    this.initialMessage = '',
+  });
 
   /// Tipo ja selecionado ao abrir (vem do atalho escolhido no Perfil).
   final SupportType initialType;
+  final String initialSubject;
+  final String initialMessage;
 
   @override
   State<SupportScreen> createState() => _SupportScreenState();
@@ -38,6 +45,13 @@ class _SupportScreenState extends State<SupportScreen> {
 
   /// Imagem escolhida para anexar (apenas em "Relatar bug").
   XFile? _attachment;
+
+  @override
+  void initState() {
+    super.initState();
+    _subject.text = widget.initialSubject;
+    _message.text = widget.initialMessage;
+  }
 
   List<SupportTicket> _tickets = const <SupportTicket>[];
   bool _loadingList = true;
@@ -110,7 +124,9 @@ class _SupportScreenState extends State<SupportScreen> {
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() => _error = 'Não foi possível abrir a galeria neste dispositivo.');
+      setState(
+        () => _error = 'Não foi possível abrir a galeria neste dispositivo.',
+      );
     }
   }
 
@@ -119,11 +135,15 @@ class _SupportScreenState extends State<SupportScreen> {
     final String message = _message.text.trim();
 
     if (subject.length < 3) {
-      setState(() => _error = 'Descreva o assunto com pelo menos 3 caracteres.');
+      setState(
+        () => _error = 'Descreva o assunto com pelo menos 3 caracteres.',
+      );
       return;
     }
     if (message.length < 10) {
-      setState(() => _error = 'Detalhe sua solicitação com pelo menos 10 caracteres.');
+      setState(
+        () => _error = 'Detalhe sua solicitação com pelo menos 10 caracteres.',
+      );
       return;
     }
 
@@ -185,16 +205,27 @@ class _SupportScreenState extends State<SupportScreen> {
           Text(
             'Relate um problema, peça a inclusão de um jogo ou mande sua '
             'dúvida/sugestão. Acompanhe abaixo o andamento dos seus chamados.',
-            style: TextStyle(color: AppColors.textMuted, fontSize: 13, height: 1.4),
+            style: TextStyle(
+              color: AppColors.textMuted,
+              fontSize: 13,
+              height: 1.4,
+            ),
           ),
           const SizedBox(height: 20),
-          Text('TIPO DE SOLICITAÇÃO', style: GhFonts.labelStyle(color: AppColors.textMuted)),
+          Text(
+            'TIPO DE SOLICITAÇÃO',
+            style: GhFonts.labelStyle(color: AppColors.textMuted),
+          ),
           const SizedBox(height: 8),
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                for (int index = 0; index < SupportType.values.length; index++) ...<Widget>[
+                for (
+                  int index = 0;
+                  index < SupportType.values.length;
+                  index++
+                ) ...<Widget>[
                   if (index > 0) const SizedBox(width: 8),
                   Expanded(
                     child: _TypeOption(
@@ -202,7 +233,9 @@ class _SupportScreenState extends State<SupportScreen> {
                       selected: _type == SupportType.values[index],
                       onTap: _sending
                           ? null
-                          : () => setState(() => _type = SupportType.values[index]),
+                          : () => setState(
+                              () => _type = SupportType.values[index],
+                            ),
                     ),
                   ),
                 ],
@@ -255,7 +288,10 @@ class _SupportScreenState extends State<SupportScreen> {
             ),
           ),
           const SizedBox(height: 28),
-          Text('MEUS CHAMADOS', style: GhFonts.labelStyle(color: AppColors.textMuted)),
+          Text(
+            'MEUS CHAMADOS',
+            style: GhFonts.labelStyle(color: AppColors.textMuted),
+          ),
           const SizedBox(height: 10),
           _TicketList(
             tickets: _tickets,
@@ -339,7 +375,10 @@ class _MessageField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text('DESCRIÇÃO', style: GhFonts.labelStyle(color: AppColors.textMuted)),
+        Text(
+          'DESCRIÇÃO',
+          style: GhFonts.labelStyle(color: AppColors.textMuted),
+        ),
         const SizedBox(height: 6),
         TextField(
           controller: controller,
@@ -351,7 +390,8 @@ class _MessageField extends StatelessWidget {
           style: TextStyle(color: AppColors.textPrimary, fontSize: 14),
           cursorColor: AppColors.brandSoft,
           decoration: InputDecoration(
-            hintText: 'Conte os detalhes: o que aconteceu, onde e em qual dispositivo.',
+            hintText:
+                'Conte os detalhes: o que aconteceu, onde e em qual dispositivo.',
             counterStyle: TextStyle(color: AppColors.textMuted, fontSize: 11),
             enabledBorder: GhShapes.field(border: AppColors.border),
             focusedBorder: GhShapes.field(border: AppColors.brand, width: 1.5),
@@ -384,7 +424,10 @@ class _AttachmentPicker extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text('IMAGEM DO PROBLEMA', style: GhFonts.labelStyle(color: AppColors.textMuted)),
+        Text(
+          'IMAGEM DO PROBLEMA',
+          style: GhFonts.labelStyle(color: AppColors.textMuted),
+        ),
         const SizedBox(height: 6),
         GestureDetector(
           onTap: enabled ? onPick : null,
@@ -393,23 +436,31 @@ class _AttachmentPicker extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: ShapeDecoration(
               color: AppColors.surface,
-              shape: GhShapes.small(border: hasFile ? AppColors.brand : AppColors.border),
+              shape: GhShapes.small(
+                border: hasFile ? AppColors.brand : AppColors.border,
+              ),
             ),
             child: Row(
               children: <Widget>[
                 Icon(
-                  hasFile ? Icons.image_outlined : Icons.add_photo_alternate_outlined,
+                  hasFile
+                      ? Icons.image_outlined
+                      : Icons.add_photo_alternate_outlined,
                   size: 18,
                   color: hasFile ? AppColors.brandSoft : AppColors.textMuted,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    hasFile ? fileName! : 'Escolher imagem da galeria (opcional)',
+                    hasFile
+                        ? fileName!
+                        : 'Escolher imagem da galeria (opcional)',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: hasFile ? AppColors.textPrimary : AppColors.textMuted,
+                      color: hasFile
+                          ? AppColors.textPrimary
+                          : AppColors.textMuted,
                       fontSize: 13,
                     ),
                   ),
@@ -418,7 +469,11 @@ class _AttachmentPicker extends StatelessWidget {
                   IconButton(
                     onPressed: enabled ? onRemove : null,
                     tooltip: 'Remover imagem',
-                    icon: Icon(Icons.close, size: 18, color: AppColors.textMuted),
+                    icon: Icon(
+                      Icons.close,
+                      size: 18,
+                      color: AppColors.textMuted,
+                    ),
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),
                   ),
@@ -474,7 +529,8 @@ class _TicketList extends StatelessWidget {
       return EmptyState(
         icon: Icons.support_agent_outlined,
         title: 'Nenhum chamado ainda',
-        message: 'Use o formulário acima para relatar um bug, pedir a inclusão de '
+        message:
+            'Use o formulário acima para relatar um bug, pedir a inclusão de '
             'um jogo ou mandar sua dúvida.',
       );
     }
@@ -529,7 +585,10 @@ class _TicketCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   ticket.type.label.toUpperCase(),
-                  style: GhFonts.labelStyle(color: AppColors.textMuted, size: 10),
+                  style: GhFonts.labelStyle(
+                    color: AppColors.textMuted,
+                    size: 10,
+                  ),
                 ),
               ),
               Container(
@@ -564,7 +623,11 @@ class _TicketCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             ticket.message,
-            style: TextStyle(color: AppColors.textMuted, fontSize: 13, height: 1.35),
+            style: TextStyle(
+              color: AppColors.textMuted,
+              fontSize: 13,
+              height: 1.35,
+            ),
           ),
           if (ticket.attachmentUrl != null) ...<Widget>[
             const SizedBox(height: 10),

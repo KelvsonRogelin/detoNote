@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Response, status as http_status
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbSession
+from app.core.library import status_after_purchase
 from app.models import PRIORITY_ORDER, Game, GameStatus, Platform, Priority, UserGame
 from app.schemas import LibraryEntryCreate, LibraryEntryRead, LibraryEntryUpdate
 
@@ -86,17 +87,23 @@ def add_to_library(
     if payload.platform_id is not None and db.get(Platform, payload.platform_id) is None:
         raise HTTPException(http_status.HTTP_404_NOT_FOUND, "Plataforma não encontrada.")
 
+    # Adicionar ja marcado como comprado entra na fila da biblioteca, como no
+    # check "Comprado" do portal.
+    status = payload.status
+    if payload.purchased:
+        status = status_after_purchase(status)
+
     entry = UserGame(
         user_id=current_user.id,
         game_id=payload.game_id,
-        status=payload.status,
+        status=status,
         platform_id=payload.platform_id,
         priority=payload.priority,
         progress=payload.progress,
         purchased=payload.purchased,
         private_note=payload.private_note,
     )
-    _apply_status_dates(entry, payload.status)
+    _apply_status_dates(entry, status)
     db.add(entry)
     db.commit()
     db.refresh(entry)
@@ -130,6 +137,10 @@ def update_entry(
         setattr(entry, field, value)
     if "status" in changes and changes["status"] is not None:
         _apply_status_dates(entry, changes["status"])
+    elif changes.get("purchased") is True:
+        # Comprado sem status escolhido na mesma acao (ex.: check do detalhe do
+        # jogo): quem estava so na lista de desejo entra na fila da biblioteca.
+        entry.status = status_after_purchase(entry.status)
 
     db.commit()
     db.refresh(entry)

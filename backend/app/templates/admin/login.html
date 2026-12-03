@@ -13,12 +13,6 @@
       <p class="mt-1 text-sm text-faint">Publique jogos e detonados</p>
     </div>
 
-    {% if error %}
-    <div class="chamfer-sm mb-4 border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
-      {{ error }}
-    </div>
-    {% endif %}
-
     <form method="post" action="/admin/login" class="chamfer space-y-4 border border-line/5 bg-surface p-6">
       <div>
         <label for="email" class="lbl mb-1.5 block text-muted">E-mail</label>

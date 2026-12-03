@@ -7,6 +7,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/gh_shape.dart';
 import '../../../shared/widgets/bought_toggle.dart';
+import '../../../shared/widgets/platform_badge.dart';
 import '../../../shared/widgets/progress_milestone.dart';
 import '../state/library_controller.dart';
 
@@ -86,6 +87,17 @@ class _LibraryEntrySheetState extends State<_LibraryEntrySheet> {
         _stage = ProgressStage.done;
       } else if (status == GameStatus.wantToPlay) {
         _stage = ProgressStage.notStarted;
+      }
+    });
+  }
+
+  /// "Comprado" na lista de desejo entra na fila, igual a regra do backend.
+  /// Quem ja saiu da lista de desejo mantem o status atual.
+  void _setPurchased(bool value) {
+    setState(() {
+      _purchased = value;
+      if (value && _status == GameStatus.wantToPlay) {
+        _status = GameStatus.backlog;
       }
     });
   }
@@ -278,8 +290,7 @@ class _LibraryEntrySheetState extends State<_LibraryEntrySheet> {
             _BuySection(
               offers: widget.entry.game.offers,
               purchased: _purchased,
-              onPurchasedChanged: (bool value) =>
-                  setState(() => _purchased = value),
+              onPurchasedChanged: _setPurchased,
             ),
             const SizedBox(height: 8),
             Row(
@@ -414,15 +425,25 @@ class _OfferTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
-                  offer.store,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
+                Row(
+                  children: <Widget>[
+                    Flexible(
+                      child: Text(
+                        offer.store,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (offer.platform != null) ...<Widget>[
+                      const SizedBox(width: 8),
+                      Flexible(child: PlatformBadge(name: offer.platform!.name)),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: 3),
                 Text(

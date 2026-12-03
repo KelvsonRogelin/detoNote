@@ -63,6 +63,52 @@ void main() {
 
     library.dispose();
   });
+
+  testWidgets('oferta mostra o console ao lado da loja', (
+    WidgetTester tester,
+  ) async {
+    const Game gameWithOffers = Game(
+      id: 11,
+      title: 'Hollow Knight',
+      slug: 'hollow-knight',
+      offers: <Offer>[
+        Offer(
+          id: 1,
+          store: 'Loja PS5',
+          url: 'https://ps5.example.com/hk',
+          priceCents: 19990,
+          platform: Platform(
+            id: 1,
+            name: 'PlayStation 5',
+            manufacturer: 'Sony',
+          ),
+        ),
+        Offer(
+          id: 2,
+          store: 'Loja Switch',
+          url: 'https://switch.example.com/hk',
+          priceCents: 24990,
+          platform: Platform(
+            id: 2,
+            name: 'Nintendo Switch 2',
+            manufacturer: 'Nintendo',
+          ),
+        ),
+      ],
+    );
+    final _FakeLibraryController library = _FakeLibraryController(
+      gameWithOffers,
+    );
+
+    await _openGameDetail(tester, gameWithOffers, library);
+
+    expect(tester.takeException(), isNull);
+    // O jogador sabe qual console esta em cada oferta sem abrir o link.
+    expect(find.text('PLAYSTATION 5'), findsOneWidget);
+    expect(find.text('NINTENDO SWITCH 2'), findsOneWidget);
+
+    library.dispose();
+  });
 }
 
 Future<void> _openGameDetail(

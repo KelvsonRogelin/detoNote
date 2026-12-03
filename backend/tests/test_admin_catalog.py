@@ -8,6 +8,8 @@ Contrato verificado:
 - criar/excluir plataforma, com nome obrigatorio e sem duplicidade (409).
 """
 
+from datetime import date
+
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -127,7 +129,7 @@ def test_create_game_uploads_cover_and_marks_new_release(
 
     response = client.post(
         "/admin/jogos/novo",
-        data={"title": "Jogo Novo", "is_new_release": "on"},
+        data={"title": "Jogo Novo", "release_date": date.today().isoformat()},
         files={"cover_file": ("capa.jpg", b"\xff\xd8\xff\xd9", "image/jpeg")},
         follow_redirects=False,
     )

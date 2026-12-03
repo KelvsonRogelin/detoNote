@@ -69,8 +69,21 @@
     {% endfor %}
   </div>
   {% else %}
+  {% set search_query = request.query_params.get('q', '').strip() %}
+  {% set can_request_game = search_query and not request.query_params.get('platform_id') and not request.query_params.get('genre') and request.query_params.get('new_releases') != 'true' and request.query_params.get('page', '1') == '1' %}
   <div class="chamfer border border-line/5 bg-surface p-10 text-center">
+    {% if can_request_game %}
+    <p class="text-base font-semibold text-fg">Esse jogo ainda não está no catálogo</p>
+    <p class="mt-2 text-sm text-muted">
+      Não encontramos “{{ search_query }}”. Deseja solicitar a inclusão?
+    </p>
+    <a href="/suporte?tipo=game_request&amp;jogo={{ search_query|urlencode }}"
+       class="chamfer-sm mt-4 inline-flex items-center justify-center bg-brand px-4 py-2 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
+      Solicitar inclusão do jogo
+    </a>
+    {% else %}
     <p class="text-sm text-muted">Nenhum jogo encontrado com esses filtros.</p>
+    {% endif %}
   </div>
   {% endif %}
 

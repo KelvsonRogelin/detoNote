@@ -6,6 +6,7 @@ import '../../../core/network/api_scope.dart';
 import '../../../core/notifications/notification_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/gh_shape.dart';
+import '../../../shared/widgets/back_to_home_button.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../data/challenge_repository.dart';
 import '../state/challenge_controller.dart';
@@ -16,11 +17,14 @@ import 'challenge_create_sheet.dart';
 /// O progresso e sempre derivado da biblioteca: marcar um jogo como
 /// "Concluído" avanca automaticamente o desafio.
 class ChallengeScreen extends StatefulWidget {
-  const ChallengeScreen({super.key, this.controller});
+  const ChallengeScreen({super.key, this.controller, this.onBack});
 
   /// Controller compartilhado com a Home (opcional). Quando nulo, a propria
   /// tela cria e descarta o seu, mantendo a tela utilizavel de forma isolada.
   final ChallengeController? controller;
+
+  /// Seta de voltar para a Home (a aba de desafios fica fora da Home).
+  final VoidCallback? onBack;
 
   @override
   State<ChallengeScreen> createState() => _ChallengeScreenState();
@@ -176,6 +180,9 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: widget.onBack == null
+            ? null
+            : BackToHomeButton(onPressed: widget.onBack!),
         title: const Text('Desafios'),
         actions: <Widget>[
           IconButton(

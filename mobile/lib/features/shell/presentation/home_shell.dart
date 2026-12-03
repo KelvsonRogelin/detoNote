@@ -72,15 +72,18 @@ class _HomeShellState extends State<HomeShell> {
           challenge: _challenges!,
           onOpenChallenges: () => _selectTab(4),
         ),
-        const ExploreScreen(),
-        const LibraryScreen(),
-        const GuidesScreen(),
-        ChallengeScreen(controller: _challenges!),
-        const DonationScreen(),
-        const ProfileScreen(),
+        ExploreScreen(onBack: _backToHome),
+        LibraryScreen(onBack: _backToHome),
+        GuidesScreen(onBack: _backToHome),
+        ChallengeScreen(controller: _challenges!, onBack: _backToHome),
+        DonationScreen(onBack: _backToHome),
+        ProfileScreen(onBack: _backToHome),
       ];
 
   void _selectTab(int index) => setState(() => _index = index);
+
+  /// Seta de voltar das abas: devolve o jogador para a Home (Inicio).
+  void _backToHome() => _selectTab(0);
 
   Future<void> _openNavigationMenu() {
     return showModalBottomSheet<void>(

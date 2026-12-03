@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/models/catalog.dart';
+import '../../../core/models/support.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/network/api_scope.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/gh_shape.dart';
+import '../../../shared/widgets/back_to_home_button.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../library/state/library_controller.dart';
 import '../../library/state/library_scope.dart';
+import '../../support/presentation/support_screen.dart';
 import '../data/catalog_repository.dart';
 import '../state/catalog_controller.dart';
 import 'game_card.dart';
@@ -15,7 +18,10 @@ import 'game_detail_screen.dart';
 
 /// Aba "Catálogo": catalogo de jogos com busca por titulo e filtro por plataforma.
 class ExploreScreen extends StatefulWidget {
-  const ExploreScreen({super.key});
+  const ExploreScreen({super.key, this.onBack});
+
+  /// Seta de voltar para a Home (a aba do catálogo fica fora da Home).
+  final VoidCallback? onBack;
 
   @override
   State<ExploreScreen> createState() => _ExploreScreenState();
@@ -43,6 +49,22 @@ class _ExploreScreenState extends State<ExploreScreen> {
   void _clearSearch() {
     _searchController.clear();
     _controller?.onQueryChanged('');
+  }
+
+  void _requestGame(String gameTitle) {
+    final String title = gameTitle.trim();
+    if (title.isEmpty) return;
+
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SupportScreen(
+          initialType: SupportType.gameRequest,
+          initialSubject: 'Incluir jogo: $title',
+          initialMessage:
+              'Gostaria de solicitar a inclusão do jogo $title no catálogo do DetoNOTE.',
+        ),
+      ),
+    );
   }
 
   Future<void> _addToLibrary(LibraryController library, Game game) async {
@@ -110,7 +132,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final LibraryController library = LibraryScope.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Catálogo')),
+      appBar: AppBar(
+        leading: widget.onBack == null
+            ? null
+            : BackToHomeButton(onPressed: widget.onBack!),
+        title: const Text('Catálogo'),
+      ),
       body: SafeArea(
         child: ListenableBuilder(
           listenable: Listenable.merge(<Listenable>[controller, library]),
@@ -140,6 +167,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     library: library,
                     onAdd: (Game game) => _addToLibrary(library, game),
                     onRemove: (Game game) => _removeFromLibrary(library, game),
+                    onRequestGame: _requestGame,
                   ),
                 ),
               ],
@@ -325,12 +353,14 @@ class _CatalogBody extends StatelessWidget {
     required this.library,
     required this.onAdd,
     required this.onRemove,
+    required this.onRequestGame,
   });
 
   final CatalogController controller;
   final LibraryController library;
   final ValueChanged<Game> onAdd;
   final ValueChanged<Game> onRemove;
+  final ValueChanged<String> onRequestGame;
 
   @override
   Widget build(BuildContext context) {
@@ -363,17 +393,35 @@ class _CatalogBody extends StatelessWidget {
         );
       case CatalogStatus.loaded:
         if (controller.games.isEmpty) {
+          final String query = controller.query.trim();
+          final bool canRequestGame =
+              query.isNotEmpty &&
+              controller.platformId == null &&
+              controller.genre == null &&
+              !controller.newReleasesOnly;
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
             children: <Widget>[
               EmptyState(
                 icon: Icons.search_off_outlined,
-                title: controller.hasFilter
+                title: canRequestGame
+                    ? 'Jogo não encontrado no catálogo'
+                    : controller.hasFilter
                     ? 'Nenhum jogo encontrado'
                     : 'Catálogo vazio',
-                message: controller.hasFilter
+                message: canRequestGame
+                    ? 'O jogo "$query" ainda não está cadastrado. '
+                          'Deseja solicitar a inclusão?'
+                    : controller.hasFilter
                     ? 'Tente outro termo ou remova os filtros.'
                     : 'Os jogos publicados no backoffice aparecem aqui.',
+                action: canRequestGame
+                    ? FilledButton.icon(
+                        onPressed: () => onRequestGame(query),
+                        icon: const Icon(Icons.add_circle_outline, size: 18),
+                        label: const Text('Solicitar inclusão do jogo'),
+                      )
+                    : null,
               ),
             ],
           );

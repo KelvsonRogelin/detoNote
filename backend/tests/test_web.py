@@ -45,9 +45,9 @@ def _add_game(
     *,
     title: str = "Celeste",
     slug: str = "celeste",
-    is_new_release: bool = False,
+    release_date: date | None = None,
 ) -> Game:
-    game = Game(title=title, slug=slug, genre="Plataforma", is_new_release=is_new_release)
+    game = Game(title=title, slug=slug, genre="Plataforma", release_date=release_date)
     db.add(game)
     db.commit()
     db.refresh(game)
@@ -439,6 +439,17 @@ def test_games_page_search_filters_by_title(client: TestClient, db_session: Sess
     assert "Celeste" not in response.text
 
 
+def test_catalog_empty_search_offers_game_request(client: TestClient) -> None:
+    response = client.get("/jogos", params={"q": "Super Mario World"})
+
+    assert response.status_code == 200
+    assert "Esse jogo ainda não está no catálogo" in response.text
+    assert "Deseja solicitar a inclusão?" in response.text
+    assert "Solicitar inclusão do jogo" in response.text
+    assert "/suporte?tipo=game_request" in response.text
+    assert "jogo=" in response.text
+
+
 def test_games_page_filters_by_platform(client: TestClient, db_session: Session) -> None:
     platform = Platform(name="Nintendo Switch", manufacturer="Nintendo")
     db_session.add(platform)
@@ -476,15 +487,17 @@ def test_games_page_combines_launch_and_platform_filters(
     pc = Platform(name="PC", manufacturer="Multiplataforma")
     db_session.add_all([switch, pc])
     db_session.flush()
-    launched = _add_game(db_session, title="Celeste", slug="celeste", is_new_release=True)
+    launched = _add_game(db_session, title="Celeste", slug="celeste", release_date=date.today())
     launched.platforms.append(GamePlatform(platform_id=switch.id))
-    old_game = _add_game(db_session, title="Hollow Knight", slug="hollow-knight")
+    old_game = _add_game(
+        db_session, title="Hollow Knight", slug="hollow-knight", release_date=date(2017, 2, 24)
+    )
     old_game.platforms.append(GamePlatform(platform_id=switch.id))
     other_platform = _add_game(
         db_session,
         title="Novo no PC",
         slug="novo-no-pc",
-        is_new_release=True,
+        release_date=date.today(),
     )
     other_platform.platforms.append(GamePlatform(platform_id=pc.id))
     db_session.commit()
@@ -601,6 +614,7 @@ def _add_offer(
     price_cents: int | None = 19990,
     is_active: bool = True,
     position: int = 0,
+    platform: Platform | None = None,
 ) -> GameOffer:
     offer = GameOffer(
         game=game,
@@ -609,6 +623,7 @@ def _add_offer(
         price_cents=price_cents,
         position=position,
         is_active=is_active,
+        platform=platform,
     )
     db.add(offer)
     db.commit()
@@ -631,6 +646,41 @@ def test_game_detail_shows_offers_with_affiliate_link(
     # Link externo de afiliado: abre em nova aba com atributos de SEO corretos.
     assert 'href="https://loja.example.com/hk"' in response.text
     assert 'rel="sponsored nofollow noopener"' in response.text
+
+
+def test_game_detail_shows_offer_platform(
+    client: TestClient, db_session: Session
+) -> None:
+    game = _add_game(db_session, title="Hollow Knight", slug="hollow-knight")
+    ps5 = Platform(name="PlayStation 5", manufacturer="Sony")
+    switch = Platform(name="Nintendo Switch 2", manufacturer="Nintendo")
+    db_session.add_all([ps5, switch])
+    db_session.commit()
+    _add_offer(
+        db_session,
+        game,
+        store="Loja PS5",
+        url="https://ps5.example.com/hk",
+        platform=ps5,
+    )
+    _add_offer(
+        db_session,
+        game,
+        store="Loja Switch",
+        url="https://switch.example.com/hk",
+        platform=switch,
+    )
+
+    response = client.get("/jogos/hollow-knight")
+
+    assert response.status_code == 200
+    # Cada oferta exibe o console vendido, sem precisar abrir o link.
+    assert "PlayStation 5" in response.text
+    assert "Nintendo Switch 2" in response.text
+    assert response.text.index("Loja PS5") < response.text.index("PlayStation 5")
+    assert response.text.index("Loja Switch") < response.text.index(
+        "Nintendo Switch 2"
+    )
 
 
 def test_game_detail_marks_cheapest_offer_as_best_price(
@@ -1433,12 +1483,56 @@ def test_marking_purchased_on_detail_adds_to_library(
     entry = db_session.scalar(select(UserGame).where(UserGame.game_id == game.id))
     assert entry is not None
     assert entry.purchased is True
-    assert entry.status == GameStatus.WANT_TO_PLAY
+    # Comprado e ainda na lista de desejo entra na fila da biblioteca.
+    assert entry.status == GameStatus.BACKLOG
 
     page = client.get("/jogos/celeste")
     assert "Você marcou este jogo como comprado" in page.text
     # Com o jogo marcado, os links de compra saem da tela.
     assert 'href="https://loja.example.com/celeste"' not in page.text
+
+
+def test_marking_purchased_queues_wishlist_entry(
+    client: TestClient, db_session: Session
+) -> None:
+    game = _add_game(db_session, title="Celeste", slug="celeste")
+    user = _add_user(db_session)
+    db_session.add(
+        UserGame(
+            user_id=user.id,
+            game_id=game.id,
+            status=GameStatus.WANT_TO_PLAY,
+            purchased=False,
+        )
+    )
+    db_session.commit()
+    _login(client)
+
+    client.post("/jogos/celeste/comprado", data={"purchased": "on"}, follow_redirects=False)
+
+    entry = db_session.scalar(select(UserGame).where(UserGame.game_id == game.id))
+    db_session.refresh(entry)
+    assert entry.purchased is True
+    assert entry.status == GameStatus.BACKLOG
+
+
+def test_marking_purchased_keeps_started_status(
+    client: TestClient, db_session: Session
+) -> None:
+    game = _add_game(db_session, title="Celeste", slug="celeste")
+    user = _add_user(db_session)
+    db_session.add(
+        UserGame(user_id=user.id, game_id=game.id, status=GameStatus.PLAYING, purchased=False)
+    )
+    db_session.commit()
+    _login(client)
+
+    client.post("/jogos/celeste/comprado", data={"purchased": "on"}, follow_redirects=False)
+
+    entry = db_session.scalar(select(UserGame).where(UserGame.game_id == game.id))
+    db_session.refresh(entry)
+    assert entry.purchased is True
+    assert entry.status == GameStatus.PLAYING
 
 
 def test_clearing_purchased_on_detail_keeps_entry(

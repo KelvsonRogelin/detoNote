@@ -12,11 +12,11 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
-    false,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.catalog import is_new_release
 from app.db.base import Base
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -39,6 +39,32 @@ class Platform(Base):
     )
 
 
+class Genre(Base):
+    """Genero do catalogo, mantido no backoffice para evitar dados inconsistentes.
+
+    `Game.genre` continua guardando o nome do genero; esta tabela e a lista de
+    opcoes oferecida no formulario de jogo (um `<select>` no lugar de texto livre).
+    """
+
+    __tablename__ = "genres"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+
+
+class Edition(Base):
+    """Edicao de jogo (ex.: "Standard", "Limited") usada nas ofertas.
+
+    `GameOffer.edition` guarda o nome da edicao; esta tabela e a lista de opcoes
+    oferecida ao cadastrar a oferta de afiliado.
+    """
+
+    __tablename__ = "editions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), unique=True)
+
+
 class Game(Base):
     """Jogo do catalogo. `slug` e usado em URLs amigaveis."""
 
@@ -51,7 +77,6 @@ class Game(Base):
     description: Mapped[str | None] = mapped_column(Text, default=None)
     cover_url: Mapped[str | None] = mapped_column(String(500), default=None)
     release_date: Mapped[date | None] = mapped_column(Date, default=None)
-    is_new_release: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     developer: Mapped[str | None] = mapped_column(String(150), default=None)
     publisher: Mapped[str | None] = mapped_column(String(150), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -70,6 +95,11 @@ class Game(Base):
         lazy="selectin",
         order_by="GameOffer.position",
     )
+
+    @property
+    def is_new_release(self) -> bool:
+        """Tag de lancamento derivada da data (some sozinha apos um mes)."""
+        return is_new_release(self.release_date)
 
     @property
     def active_offers(self) -> list["GameOffer"]:

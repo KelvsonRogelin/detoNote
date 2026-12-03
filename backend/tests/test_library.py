@@ -6,6 +6,7 @@ Contrato verificado:
 - cada usuario so enxerga e altera a propria biblioteca (404 para terceiros);
 - filtro por status e ordenacao por atualizacao;
 - datas de inicio/conclusao preenchidas apenas uma vez;
+- marcar "Comprado" coloca na fila quem ainda estava na lista de desejo;
 - validacao de progresso (0-100) e de plataforma/jogo inexistentes.
 """
 
@@ -310,6 +311,71 @@ def test_purchased_marker_can_be_toggled(client: TestClient, db_session: Session
         headers=headers,
     )
     assert cleared.json()["purchased"] is False
+
+
+def test_add_marked_as_purchased_enters_library_queue(
+    client: TestClient, db_session: Session
+) -> None:
+    game = _add_game(db_session)
+    headers = _auth_headers(client)
+
+    response = client.post(
+        "/api/v1/library",
+        json={"game_id": game.id, "purchased": True},
+        headers=headers,
+    )
+
+    assert response.status_code == 201
+    assert response.json()["purchased"] is True
+    assert response.json()["status"] == "backlog"
+
+
+def test_patch_purchased_queues_wishlist_entry(client: TestClient, db_session: Session) -> None:
+    game = _add_game(db_session)
+    headers = _auth_headers(client)
+    client.post("/api/v1/library", json={"game_id": game.id}, headers=headers)
+
+    marked = client.patch(
+        f"/api/v1/library/{game.id}",
+        json={"purchased": True},
+        headers=headers,
+    )
+
+    assert marked.json()["purchased"] is True
+    assert marked.json()["status"] == "backlog"
+
+
+def test_patch_purchased_keeps_status_chosen_in_same_action(
+    client: TestClient, db_session: Session
+) -> None:
+    game = _add_game(db_session)
+    headers = _auth_headers(client)
+    client.post("/api/v1/library", json={"game_id": game.id}, headers=headers)
+
+    response = client.patch(
+        f"/api/v1/library/{game.id}",
+        json={"status": "want_to_play", "purchased": True},
+        headers=headers,
+    )
+
+    assert response.json()["purchased"] is True
+    assert response.json()["status"] == "want_to_play"
+
+
+def test_patch_purchased_keeps_started_status(client: TestClient, db_session: Session) -> None:
+    game = _add_game(db_session)
+    headers = _auth_headers(client)
+    client.post(
+        "/api/v1/library", json={"game_id": game.id, "status": "playing"}, headers=headers
+    )
+
+    marked = client.patch(
+        f"/api/v1/library/{game.id}",
+        json={"purchased": True},
+        headers=headers,
+    )
+
+    assert marked.json()["status"] == "playing"
 
 
 def test_update_with_unknown_platform_returns_404(client: TestClient, db_session: Session) -> None:

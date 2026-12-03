@@ -4,6 +4,7 @@ import '../../../core/models/guide.dart';
 import '../../../core/network/api_scope.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/gh_shape.dart';
+import '../../../shared/widgets/back_to_home_button.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../data/guides_repository.dart';
 import '../state/guides_controller.dart';
@@ -11,7 +12,10 @@ import 'guide_detail_screen.dart';
 
 /// Aba "Guias": detonados publicados pela equipe, com busca por titulo.
 class GuidesScreen extends StatefulWidget {
-  const GuidesScreen({super.key});
+  const GuidesScreen({super.key, this.onBack});
+
+  /// Seta de voltar para a Home (a aba de guias fica fora da Home).
+  final VoidCallback? onBack;
 
   @override
   State<GuidesScreen> createState() => _GuidesScreenState();
@@ -51,7 +55,12 @@ class _GuidesScreenState extends State<GuidesScreen> {
     final GuidesController controller = _controller!;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Guias')),
+      appBar: AppBar(
+        leading: widget.onBack == null
+            ? null
+            : BackToHomeButton(onPressed: widget.onBack!),
+        title: const Text('Guias'),
+      ),
       body: SafeArea(
         child: ListenableBuilder(
           listenable: controller,

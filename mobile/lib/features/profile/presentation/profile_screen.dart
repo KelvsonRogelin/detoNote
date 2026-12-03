@@ -5,6 +5,7 @@ import '../../../core/models/support.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/gh_shape.dart';
 import '../../../core/theme/theme_controller.dart';
+import '../../../shared/widgets/back_to_home_button.dart';
 import '../../../shared/widgets/gh_text_field.dart';
 import '../../auth/state/auth_controller.dart';
 import '../../auth/state/auth_scope.dart';
@@ -13,7 +14,10 @@ import '../../support/presentation/support_screen.dart';
 
 /// Aba "Perfil": dados do usuario, preferencia de tema e saida da conta.
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.onBack});
+
+  /// Seta de voltar para a Home (a aba de perfil fica fora da Home).
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +25,10 @@ class ProfileScreen extends StatelessWidget {
     final AppUser? user = auth.user;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Perfil')),
+      appBar: AppBar(
+        leading: onBack == null ? null : BackToHomeButton(onPressed: onBack!),
+        title: const Text('Perfil'),
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         children: <Widget>[

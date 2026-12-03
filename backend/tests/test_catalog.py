@@ -33,7 +33,6 @@ def _add_game(
     slug: str,
     genre: str | None = None,
     release_date: date | None = None,
-    is_new_release: bool = False,
     platforms: list[Platform] | None = None,
 ) -> Game:
     game = Game(
@@ -41,7 +40,6 @@ def _add_game(
         slug=slug,
         genre=genre,
         release_date=release_date,
-        is_new_release=is_new_release,
     )
     db.add(game)
     db.flush()
@@ -125,7 +123,7 @@ def test_list_games_combines_new_release_and_platform_filters(
         title="Celeste",
         slug="celeste",
         genre="Plataforma",
-        is_new_release=True,
+        release_date=date.today(),
         platforms=[switch],
     )
     _add_game(
@@ -133,14 +131,14 @@ def test_list_games_combines_new_release_and_platform_filters(
         title="Hollow Knight",
         slug="hollow-knight",
         genre="Metroidvania",
-        is_new_release=False,
+        release_date=date(2017, 2, 24),
         platforms=[switch],
     )
     _add_game(
         db_session,
         title="Jogo Novo no PC",
         slug="jogo-novo-pc",
-        is_new_release=True,
+        release_date=date.today(),
         platforms=[pc],
     )
 
@@ -204,6 +202,7 @@ def _add_offer(
     price_cents: int | None = 19990,
     is_active: bool = True,
     position: int = 0,
+    platform: Platform | None = None,
 ) -> GameOffer:
     offer = GameOffer(
         game=game,
@@ -212,6 +211,7 @@ def _add_offer(
         price_cents=price_cents,
         position=position,
         is_active=is_active,
+        platform=platform,
     )
     db.add(offer)
     db.commit()
@@ -232,6 +232,26 @@ def test_get_game_exposes_active_offers(client: TestClient, db_session: Session)
     assert offers[0]["url"] == "https://a.example.com/hk"
     assert offers[0]["price_cents"] == 19990
     assert offers[0]["currency"] == "BRL"
+    assert offers[0]["platform"] is None
+
+
+def test_get_game_exposes_offer_platform(client: TestClient, db_session: Session) -> None:
+    game = _add_game(db_session, title="Elden Ring", slug="elden-ring")
+    switch = _add_platform(db_session, "Nintendo Switch 2", "Nintendo")
+    _add_offer(
+        db_session,
+        game,
+        store="Loja A",
+        url="https://a.example.com/elden-ring",
+        platform=switch,
+    )
+
+    response = client.get(f"/api/v1/games/{game.id}")
+
+    assert response.status_code == 200
+    offers = response.json()["offers"]
+    assert offers[0]["platform"]["name"] == "Nintendo Switch 2"
+    assert offers[0]["platform"]["manufacturer"] == "Nintendo"
 
 
 def test_get_game_excludes_inactive_offers(client: TestClient, db_session: Session) -> None:

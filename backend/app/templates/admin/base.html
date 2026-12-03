@@ -56,9 +56,13 @@
 </head>
 <body class="bg-canvas font-sans text-muted antialiased">
 
-  {# Aviso de retorno das acoes (salvar/excluir), exibido no fluxo da pagina. #}
+  {# Feedback das acoes. Pode vir do redirect (?flash=&level=) ou da propria
+     renderizacao da pagina (variavel `error` de validacao). Ambos aparecem no
+     mesmo modal central. #}
   {% set flash_message = request.query_params.get('flash') %}
   {% set flash_level = request.query_params.get('level', 'success') %}
+  {% set feedback_message = flash_message or (error if error is defined else none) %}
+  {% set feedback_level = flash_level if flash_message else 'error' %}
 
   {# Bloco "page": o layout completo do backoffice. Telas públicas (login)
      sobrescrevem este bloco e não precisam de um usuário autenticado. #}
@@ -77,6 +81,8 @@
           ('dashboard', '/admin', 'Dashboard', '◧'),
           ('games', '/admin/jogos', 'Jogos', '▤'),
           ('platforms', '/admin/plataformas', 'Plataformas', '◈'),
+          ('genres', '/admin/generos', 'Gêneros', '◇'),
+          ('editions', '/admin/edicoes', 'Edições', '⬢'),
           ('guides', '/admin/guias', 'Guias e detonados', '≣'),
           ('support', '/admin/suporte', 'Suporte', '✦'),
           ('app', '/admin/app', 'App (APK)', '⤓'),
@@ -111,28 +117,51 @@
       </header>
 
       <main class="flex-1 space-y-6 p-5">
-        {# O aviso ocupa espaco no fluxo para nao cobrir o cabecalho ou o conteudo. #}
-        {% if flash_message %}
-        <div id="admin-flash-banner" role="status" aria-live="polite" data-level="{{ flash_level }}"
-             class="chamfer-sm flex items-start gap-3 border px-4 py-3 text-sm
-                    {% if flash_level == 'error' %}border-danger/40 bg-danger/15 text-danger{% else %}border-success/40 bg-success/15 text-success{% endif %}">
-          <span class="leading-none">{% if flash_level == 'error' %}!{% else %}OK{% endif %}</span>
-          <span class="flex-1">{{ flash_message }}</span>
-          <button type="button" data-flash-banner-dismiss aria-label="Fechar aviso" class="leading-none opacity-70 hover:opacity-100">x</button>
-        </div>
-        {% endif %}
         {% block content %}{% endblock %}
       </main>
     </div>
   </div>
   {% endblock %}
 
+  {# Feedback das acoes: modal central com botao OK e X. Abre sozinho para os
+     avisos vindos do redirect (?flash=&level=) e para erros de validacao da
+     propria pagina (variavel `error`). Sai ao clicar em OK, no X, no fundo
+     escurecido ou com Esc. #}
+  {% if feedback_message %}
+  <dialog id="admin-feedback" role="status" aria-live="polite"
+          class="chamfer w-[min(24rem,90vw)] border border-line/10 bg-surface p-0 text-muted">
+    <div class="p-5">
+      <div class="flex items-start gap-3">
+        <span class="chamfer-sm grid h-8 w-8 shrink-0 place-items-center text-base font-semibold
+                     {% if feedback_level == 'error' %}bg-danger/15 text-danger{% else %}bg-success/15 text-success{% endif %}">
+          {% if feedback_level == 'error' %}!{% else %}✓{% endif %}
+        </span>
+        <h2 class="flex-1 pt-1 text-sm font-semibold text-fg">
+          {% if feedback_level == 'error' %}Não foi possível concluir{% else %}Tudo certo{% endif %}
+        </h2>
+        <button type="button" data-modal-close aria-label="Fechar"
+                class="chamfer-sm -mr-1 -mt-1 grid h-7 w-7 place-items-center text-lg leading-none text-muted hover:bg-overlay/5 hover:text-fg">×</button>
+      </div>
+      <p class="mt-3 text-sm leading-relaxed text-muted">{{ feedback_message }}</p>
+      <div class="mt-5 flex justify-end">
+        <button type="button" data-modal-close
+                class="chamfer-sm bg-brand px-4 py-1.5 text-sm font-semibold text-onbrand hover:bg-brand-deep">OK</button>
+      </div>
+    </div>
+  </dialog>
+  {% endif %}
+
   {# Confirmacao de exclusao: formularios com data-confirm abrem este dialogo
      antes de enviar, avisando que a remocao e permanente. #}
-  <dialog id="admin-confirm" class="chamfer w-[min(28rem,90vw)] border border-line/10 bg-surface p-0 text-muted">
+  <dialog id="admin-confirm" class="chamfer w-[min(24rem,90vw)] border border-line/10 bg-surface p-0 text-muted">
     <form method="dialog" class="p-5">
-      <h2 id="admin-confirm-title" class="text-base font-semibold text-fg">Confirmar exclusão</h2>
-      <p id="admin-confirm-body" class="mt-2 text-sm text-muted"></p>
+      <div class="flex items-start gap-3">
+        <span class="chamfer-sm grid h-8 w-8 shrink-0 place-items-center bg-danger/15 text-base font-semibold text-danger">!</span>
+        <h2 id="admin-confirm-title" class="flex-1 pt-1 text-sm font-semibold text-fg">Confirmar exclusão</h2>
+        <button value="cancel" aria-label="Fechar"
+                class="chamfer-sm -mr-1 -mt-1 grid h-7 w-7 place-items-center text-lg leading-none text-muted hover:bg-overlay/5 hover:text-fg">×</button>
+      </div>
+      <p id="admin-confirm-body" class="mt-3 text-sm leading-relaxed text-muted"></p>
       <p class="mt-2 text-xs text-danger">Esta ação é permanente e não pode ser desfeita.</p>
       <div class="mt-5 flex justify-end gap-2">
         <button value="cancel" class="chamfer-sm border border-line/10 px-3 py-1.5 text-sm text-muted hover:bg-overlay/5">Cancelar</button>
@@ -143,16 +172,25 @@
   </dialog>
 
   <style>
-    #admin-confirm::backdrop { background: rgb(0 0 0 / 0.6); }
+    #admin-confirm::backdrop,
+    #admin-feedback::backdrop { background: rgb(0 0 0 / 0.6); }
+    #admin-confirm,
+    #admin-feedback { margin: auto; }
   </style>
 
   <script>
     (function () {
-      // Aviso em fluxo normal: fecha sob demanda e limpa os parametros da URL.
-      var banner = document.getElementById('admin-flash-banner');
-      if (banner) {
-        var closeButton = banner.querySelector('[data-flash-banner-dismiss]');
-        if (closeButton) closeButton.addEventListener('click', function () { banner.remove(); });
+      // Modal de feedback: abre ao carregar e fecha por OK, X, fundo ou Esc.
+      // Em seguida limpa os parametros da URL para o aviso nao reaparecer no F5.
+      var feedback = document.getElementById('admin-feedback');
+      if (feedback) {
+        feedback.querySelectorAll('[data-modal-close]').forEach(function (button) {
+          button.addEventListener('click', function () { feedback.close('dismiss'); });
+        });
+        feedback.addEventListener('click', function (event) {
+          if (event.target === feedback) feedback.close('dismiss');
+        });
+        if (typeof feedback.showModal === 'function') feedback.showModal();
       }
 
       try {
@@ -185,6 +223,11 @@
         action.textContent = form.dataset.confirmAction || 'Excluir';
         dialog.showModal();
       }, true);
+
+      // Clique no fundo escurecido cancela a exclusao.
+      dialog.addEventListener('click', function (event) {
+        if (event.target === dialog) dialog.close('cancel');
+      });
 
       dialog.addEventListener('close', function () {
         if (dialog.returnValue === 'confirm' && pending) {

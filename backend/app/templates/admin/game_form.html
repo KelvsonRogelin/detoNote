@@ -13,7 +13,6 @@
 {% set publisher_value = f['publisher'] if 'publisher' in f else ((game.publisher or '') if game else '') %}
 {% set cover_value = f['cover_url'] if 'cover_url' in f else ((game.cover_url or '') if game else '') %}
 {% set release_value = f['release_date'] if 'release_date' in f else ((game.release_date or '') if game else '') %}
-{% set is_new_release_value = f.get('is_new_release', game.is_new_release if game else false) %}
 {% set description_value = f['description'] if 'description' in f else ((game.description or '') if game else '') %}
 
 {% set field_class = "chamfer-sm w-full border border-line/10 bg-canvas px-3 py-2 text-sm text-fg placeholder:text-faint focus:border-brand focus:outline-none" %}
@@ -23,10 +22,6 @@
   <form method="post" enctype="multipart/form-data"
         action="{{ '/admin/jogos/' ~ game.id ~ '/editar' if is_edit else '/admin/jogos/novo' }}"
         class="space-y-5 p-5">
-
-    {% if error %}
-    <div class="chamfer-sm border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{{ error }}</div>
-    {% endif %}
 
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <div class="sm:col-span-2">
@@ -41,7 +36,15 @@
 
       <div>
         <label class="{{ label_class }}" for="genre">Gênero</label>
-        <input class="{{ field_class }}" id="genre" name="genre" maxlength="80" value="{{ genre_value }}" placeholder="Ex.: Metroidvania">
+        <select class="{{ field_class }}" id="genre" name="genre">
+          <option value="">Nenhum</option>
+          {% for item in all_genres %}
+          <option value="{{ item.name }}" {% if genre_value == item.name %}selected{% endif %}>{{ item.name }}</option>
+          {% endfor %}
+        </select>
+        <p class="mt-1 text-[11px] text-faint">
+          Não achou o gênero? <a href="/admin/generos" class="text-brandink hover:text-fg">Cadastre um novo</a>.
+        </p>
       </div>
 
       <div>
@@ -57,12 +60,8 @@
       <div>
         <label class="{{ label_class }}" for="release_date">Lançamento</label>
         <input class="{{ field_class }}" id="release_date" name="release_date" type="date" value="{{ release_value }}">
+        <p class="mt-1 text-[11px] text-faint">A tag "Lançamento" aparece por 30 dias após esta data.</p>
       </div>
-
-      <label class="chamfer-sm flex items-center gap-2 self-end border border-line/10 bg-canvas px-3 py-2 text-sm text-muted">
-        <input type="checkbox" name="is_new_release" class="accent-brand" {% if is_new_release_value %}checked{% endif %}>
-        Marcar como lançamento
-      </label>
 
       <div>
         <label class="{{ label_class }}" for="cover_file">Imagem da capa</label>
@@ -148,7 +147,12 @@
         </div>
         <div>
           <label class="{{ label_class }}">Edição</label>
-          <input class="{{ field_class }}" name="edition" maxlength="80" value="{{ offer.edition or '' }}">
+          <select class="{{ field_class }}" name="edition">
+            <option value="">Nenhuma</option>
+            {% for item in all_editions %}
+            <option value="{{ item.name }}" {% if offer.edition == item.name %}selected{% endif %}>{{ item.name }}</option>
+            {% endfor %}
+          </select>
         </div>
         <div>
           <label class="{{ label_class }}">Moeda</label>
@@ -203,7 +207,15 @@
         </div>
         <div>
           <label class="{{ label_class }}">Edição</label>
-          <input class="{{ field_class }}" name="edition" maxlength="80" placeholder="Ex.: Deluxe">
+          <select class="{{ field_class }}" name="edition">
+            <option value="">Nenhuma</option>
+            {% for item in all_editions %}
+            <option value="{{ item.name }}">{{ item.name }}</option>
+            {% endfor %}
+          </select>
+          <p class="mt-1 text-[11px] text-faint">
+            Precisa de outra? <a href="/admin/edicoes" class="text-brandink hover:text-fg">Cadastre uma nova</a>.
+          </p>
         </div>
         <div>
           <label class="{{ label_class }}">Moeda</label>

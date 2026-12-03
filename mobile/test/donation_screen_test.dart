@@ -33,6 +33,53 @@ void main() {
     expect(find.text('https://livepix.gg/detonote'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('seta de voltar aparece e devolve para a Home', (
+    WidgetTester tester,
+  ) async {
+    bool backPressed = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: DonationScreen(
+          repository: _FakeDonationRepository(
+            const Donation(
+              url: 'https://livepix.gg/detonote',
+              widgetUrl: 'https://widget.livepix.gg/embed/abc',
+            ),
+          ),
+          onBack: () => backPressed = true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Voltar para o início'), findsOneWidget);
+    await tester.tap(find.byTooltip('Voltar para o início'));
+    expect(backPressed, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('sem onBack a seta de voltar nao aparece', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: DonationScreen(
+          repository: _FakeDonationRepository(
+            const Donation(
+              url: 'https://livepix.gg/detonote',
+              widgetUrl: 'https://widget.livepix.gg/embed/abc',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Voltar para o início'), findsNothing);
+  });
 }
 
 class _FakeDonationRepository extends DonationRepository {

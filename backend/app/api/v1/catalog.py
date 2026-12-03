@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import func, select
 
 from app.api.deps import DbSession
+from app.core.catalog import new_release_range
 from app.models import Game, GamePlatform, Platform
 from app.schemas import GamePage, GameRead, PlatformRead
 
@@ -38,7 +39,12 @@ def list_games(
     if platform_id is not None:
         stmt = stmt.where(Game.platforms.any(GamePlatform.platform_id == platform_id))
     if new_releases:
-        stmt = stmt.where(Game.is_new_release.is_(True))
+        start, end = new_release_range()
+        stmt = stmt.where(
+            Game.release_date.is_not(None),
+            Game.release_date >= start,
+            Game.release_date <= end,
+        )
 
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     games = db.scalars(

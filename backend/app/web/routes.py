@@ -26,6 +26,7 @@ from pydantic import ValidationError
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.catalog import new_release_range
 from app.core.challenges import (
     checkin_stats,
     compute_end_date,
@@ -35,6 +36,7 @@ from app.core.challenges import (
     today,
 )
 from app.core.config import BASE_DIR, settings
+from app.core.library import status_after_purchase
 from app.core.markdown import render_markdown
 from app.core.password_reset import (
     build_password_reset_path,
@@ -639,7 +641,12 @@ def games_catalog(
     if platform_value is not None:
         stmt = stmt.where(Game.platforms.any(GamePlatform.platform_id == platform_value))
     if new_releases:
-        stmt = stmt.where(Game.is_new_release.is_(True))
+        start, end = new_release_range()
+        stmt = stmt.where(
+            Game.release_date.is_not(None),
+            Game.release_date >= start,
+            Game.release_date <= end,
+        )
 
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     total_pages = max(1, -(-total // CATALOG_PAGE_SIZE))  # divisao arredondada para cima
@@ -741,7 +748,9 @@ def game_toggle_purchased(
     """Marca/desmarca "Comprado" no detalhe do jogo (paridade com o app).
 
     Marcar um jogo que ainda nao esta na biblioteca cria a entrada na hora,
-    exatamente como o check do app mobile faz.
+    exatamente como o check do app mobile faz. Comprado e ainda na "Lista de
+    desejo" entra direto na fila da biblioteca ("Na fila"); status ja
+    iniciados sao preservados.
     """
     game = db.scalar(select(Game).where(Game.slug == slug))
     if game is None:
@@ -755,13 +764,15 @@ def game_toggle_purchased(
                 UserGame(
                     user_id=player.id,
                     game_id=game.id,
-                    status=GameStatus.WANT_TO_PLAY,
+                    status=status_after_purchase(GameStatus.WANT_TO_PLAY),
                     purchased=True,
                 )
             )
             db.commit()
     else:
         entry.purchased = marked
+        if marked:
+            entry.status = status_after_purchase(entry.status)
         db.commit()
     return RedirectResponse(url=f"/jogos/{slug}", status_code=303)
 
@@ -1148,8 +1159,19 @@ def _render_support(
 ) -> HTMLResponse:
     fields = dict(form or {})
     # Permite chegar do Perfil com o tipo ja escolhido (ex.: /suporte?tipo=bug).
-    if "type" not in fields and request.query_params.get("tipo") in {t.value for t in SupportRequestType}:
-        fields["type"] = request.query_params["tipo"]
+    requested_type = request.query_params.get("tipo")
+    requested_game = request.query_params.get("jogo", "").strip()[:140]
+    if "type" not in fields:
+        if requested_type in {item.value for item in SupportRequestType}:
+            fields["type"] = requested_type
+        elif requested_game:
+            fields["type"] = SupportRequestType.GAME_REQUEST.value
+    if requested_game:
+        fields.setdefault("subject", f"Incluir jogo: {requested_game}"[:160])
+        fields.setdefault(
+            "message",
+            f"Gostaria de solicitar a inclusão do jogo {requested_game} no catálogo do DetoNOTE.",
+        )
     return templates.TemplateResponse(
         request,
         "web/support.html",

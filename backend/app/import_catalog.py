@@ -11,7 +11,6 @@ COLUNAS (a primeira linha do arquivo e o cabecalho)
     release_date    opcional. AAAA-MM-DD ou DD/MM/AAAA.
     developer       opcional.
     publisher       opcional.
-    is_new_release  opcional. sim/nao, true/false, 1/0.
     platforms       opcional. varias separadas por ";" ou "|".
                     ex.: "PC; PlayStation 5".
 
@@ -62,8 +61,6 @@ USER_AGENT = "DetoNOTE-catalog-importer/1.0"
 
 # Separadores aceitos na coluna `platforms`.
 PLATFORM_SEPARATORS = re.compile(r"[;|]")
-# Valores lidos como True na coluna `is_new_release`.
-TRUE_VALUES = {"1", "true", "sim", "s", "yes", "y", "verdadeiro"}
 
 DB_HINT = (
     "Banco de dados nao inicializado. Rode as migrations primeiro:\n"
@@ -88,7 +85,6 @@ class GameRow:
     release_date: date | None
     developer: str | None
     publisher: str | None
-    is_new_release: bool
     platforms: list[str]
 
 
@@ -130,10 +126,6 @@ def _parse_date(value: str) -> date:
         raise ValueError(value)
     day, month, year = (int(part) for part in match.groups())
     return date(year, month, day)
-
-
-def _parse_bool(value: str) -> bool:
-    return value.strip().lower() in TRUE_VALUES
 
 
 def _parse_platforms(value: str) -> list[str]:
@@ -192,7 +184,6 @@ def _build_row(record: dict, seen_slugs: set[str]) -> GameRow:
         release_date=release,
         developer=(record.get("developer") or "").strip() or None,
         publisher=(record.get("publisher") or "").strip() or None,
-        is_new_release=_parse_bool(record.get("is_new_release") or ""),
         platforms=_parse_platforms(record.get("platforms") or ""),
     )
 
@@ -289,7 +280,6 @@ def _apply_fields(game: Game, row: GameRow, cover_url: str | None) -> bool:
         "release_date": row.release_date,
         "developer": row.developer,
         "publisher": row.publisher,
-        "is_new_release": row.is_new_release,
     }
     if cover_url is not None:
         values["cover_url"] = cover_url

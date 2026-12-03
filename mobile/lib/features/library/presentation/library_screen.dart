@@ -5,6 +5,7 @@ import '../../../core/models/catalog.dart';
 import '../../../core/models/library.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/gh_shape.dart';
+import '../../../shared/widgets/back_to_home_button.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/progress_milestone.dart';
 import '../state/library_controller.dart';
@@ -13,7 +14,10 @@ import 'library_entry_sheet.dart';
 
 /// Aba "Minha Biblioteca": jogos do usuario, status e progresso. Fase 3.
 class LibraryScreen extends StatelessWidget {
-  const LibraryScreen({super.key});
+  const LibraryScreen({super.key, this.onBack});
+
+  /// Seta de voltar para a Home (a aba da biblioteca fica fora da Home).
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -21,6 +25,7 @@ class LibraryScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
+        leading: onBack == null ? null : BackToHomeButton(onPressed: onBack!),
         title: const Text('Minha Biblioteca'),
         actions: <Widget>[
           ListenableBuilder(

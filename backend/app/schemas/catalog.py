@@ -25,6 +25,9 @@ class OfferRead(BaseModel):
     currency: str = "BRL"
     edition: str | None = None
     platform_id: int | None = None
+    # Plataforma da oferta (ex.: "Nintendo Switch 2"): deixa explicito ao
+    # jogador qual console esta sendo vendido em cada link.
+    platform: PlatformRead | None = None
 
 
 class GamePlatformRead(BaseModel):

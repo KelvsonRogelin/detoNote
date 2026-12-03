@@ -283,6 +283,24 @@ def test_support_page_renders_form(client: TestClient, db_session: Session) -> N
     assert "Dúvidas ou sugestões" in response.text
 
 
+def test_support_page_prefills_game_request(client: TestClient, db_session: Session) -> None:
+    _add_user(db_session)
+    _player_login(client)
+
+    response = client.get(
+        "/suporte",
+        params={"tipo": "game_request", "jogo": "Super Mario World"},
+    )
+
+    assert response.status_code == 200
+    assert '<option value="game_request" selected>' in response.text
+    assert 'value="Incluir jogo: Super Mario World"' in response.text
+    assert (
+        "Gostaria de solicitar a inclusão do jogo Super Mario World "
+        "no catálogo do DetoNOTE."
+    ) in response.text
+
+
 def test_support_submit_creates_ticket(client: TestClient, db_session: Session) -> None:
     user = _add_user(db_session)
     _player_login(client)

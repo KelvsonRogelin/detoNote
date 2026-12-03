@@ -8,6 +8,7 @@ import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/gh_shape.dart';
 import '../../../shared/widgets/bought_toggle.dart';
+import '../../../shared/widgets/platform_badge.dart';
 import '../../library/presentation/library_entry_sheet.dart';
 import '../../library/state/library_controller.dart';
 
@@ -341,6 +342,10 @@ class _OfferTile extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (offer.platform != null) ...<Widget>[
+                      const SizedBox(width: 8),
+                      Flexible(child: PlatformBadge(name: offer.platform!.name)),
+                    ],
                     if (isBestPrice) ...<Widget>[
                       const SizedBox(width: 8),
                       const _BestPriceBadge(),

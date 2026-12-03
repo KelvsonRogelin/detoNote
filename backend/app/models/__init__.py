@@ -5,7 +5,7 @@ conheçam todas as tabelas registradas no metadata.
 """
 
 from app.db.base import Base
-from app.models.catalog import Game, GameOffer, GamePlatform, Platform
+from app.models.catalog import Edition, Game, GameOffer, GamePlatform, Genre, Platform
 from app.models.challenge import Challenge, PlayCheckin
 from app.models.enums import (
     MVP_GAME_STATUSES,
@@ -34,10 +34,12 @@ __all__ = [
     "Challenge",
     "ChallengeStatus",
     "ChallengeUnit",
+    "Edition",
     "Game",
     "GameOffer",
     "GamePlatform",
     "GameStatus",
+    "Genre",
     "Guide",
     "GuideProgress",
     "GuideSection",

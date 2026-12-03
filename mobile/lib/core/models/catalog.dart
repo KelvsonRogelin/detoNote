@@ -16,6 +16,7 @@ class Offer {
     this.priceCents,
     this.currency = 'BRL',
     this.edition,
+    this.platform,
   });
 
   final int id;
@@ -24,6 +25,9 @@ class Offer {
   final int? priceCents;
   final String currency;
   final String? edition;
+
+  /// Console vendido nesta oferta (ex.: "Nintendo Switch 2").
+  final Platform? platform;
 
   /// Preco formatado (ex.: "R$ 199,90"); string vazia quando nao houver preco.
   String get priceLabel {
@@ -42,6 +46,7 @@ class Offer {
   }
 
   factory Offer.fromJson(Map<String, dynamic> json) {
+    final Map<String, dynamic>? platform = json['platform'] as Map<String, dynamic>?;
     return Offer(
       id: json['id'] as int,
       store: json['store'] as String,
@@ -49,6 +54,7 @@ class Offer {
       priceCents: json['price_cents'] as int?,
       currency: json['currency'] as String? ?? 'BRL',
       edition: json['edition'] as String?,
+      platform: platform == null ? null : Platform.fromJson(platform),
     );
   }
 }
