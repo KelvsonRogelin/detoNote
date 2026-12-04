@@ -126,6 +126,26 @@ class _ExploreScreenState extends State<ExploreScreen> {
     }
   }
 
+  /// Quantos filtros (plataforma, genero, lancamentos) estao ativos.
+  int _activeFilterCount(CatalogController controller) {
+    int count = 0;
+    if (controller.platformId != null) count++;
+    if (controller.genre != null) count++;
+    if (controller.newReleasesOnly) count++;
+    return count;
+  }
+
+  /// Abre as opcoes de filtro em uma folha, com tudo a vista (sem faixa rolavel).
+  Future<void> _openFilters(CatalogController controller) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: GhShapes.card(border: AppColors.border),
+      builder: (BuildContext context) => _FiltersSheet(controller: controller),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final CatalogController controller = _controller!;
@@ -142,25 +162,18 @@ class _ExploreScreenState extends State<ExploreScreen> {
         child: ListenableBuilder(
           listenable: Listenable.merge(<Listenable>[controller, library]),
           builder: (BuildContext context, _) {
+            final int activeFilters = _activeFilterCount(controller);
             return Column(
               children: <Widget>[
-                _SearchField(
+                _SearchRow(
                   controller: _searchController,
                   onChanged: controller.onQueryChanged,
                   onClear: _clearSearch,
+                  activeFilterCount: activeFilters,
+                  onOpenFilters: () => _openFilters(controller),
                 ),
-                _PlatformFilter(
-                  platforms: controller.platforms,
-                  selectedId: controller.platformId,
-                  onSelected: controller.selectPlatform,
-                ),
-                _CatalogRefinements(
-                  genres: controller.genres,
-                  selectedGenre: controller.genre,
-                  newReleasesOnly: controller.newReleasesOnly,
-                  onGenreSelected: controller.selectGenre,
-                  onNewReleasesChanged: controller.setNewReleasesOnly,
-                ),
+                if (activeFilters > 0)
+                  _ActiveFiltersBar(controller: controller),
                 Expanded(
                   child: _CatalogBody(
                     controller: controller,
@@ -179,135 +192,351 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 }
 
-class _SearchField extends StatelessWidget {
-  const _SearchField({
+class _SearchRow extends StatelessWidget {
+  const _SearchRow({
     required this.controller,
     required this.onChanged,
     required this.onClear,
+    required this.activeFilterCount,
+    required this.onOpenFilters,
   });
 
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
   final VoidCallback onClear;
+  final int activeFilterCount;
+  final VoidCallback onOpenFilters;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-      child: ValueListenableBuilder<TextEditingValue>(
-        valueListenable: controller,
-        builder: (BuildContext context, TextEditingValue value, _) {
-          return TextField(
-            controller: controller,
-            onChanged: onChanged,
-            textInputAction: TextInputAction.search,
-            style: TextStyle(color: AppColors.textPrimary, fontSize: 14),
-            cursorColor: AppColors.brandSoft,
-            decoration: InputDecoration(
-              hintText: 'Buscar jogos por título',
-              prefixIcon: const Icon(Icons.search, size: 20),
-              suffixIcon: value.text.isEmpty
-                  ? null
-                  : IconButton(
-                      icon: const Icon(Icons.close, size: 18),
-                      onPressed: onClear,
-                    ),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: ValueListenableBuilder<TextEditingValue>(
+              valueListenable: controller,
+              builder: (BuildContext context, TextEditingValue value, _) {
+                return TextField(
+                  controller: controller,
+                  onChanged: onChanged,
+                  textInputAction: TextInputAction.search,
+                  style: TextStyle(color: AppColors.textPrimary, fontSize: 14),
+                  cursorColor: AppColors.brandSoft,
+                  decoration: InputDecoration(
+                    hintText: 'Buscar jogos por título',
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    suffixIcon: value.text.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.close, size: 18),
+                            onPressed: onClear,
+                          ),
+                  ),
+                );
+              },
             ),
-          );
-        },
+          ),
+          const SizedBox(width: 8),
+          _FilterButton(count: activeFilterCount, onPressed: onOpenFilters),
+        ],
       ),
     );
   }
 }
 
-class _PlatformFilter extends StatelessWidget {
-  const _PlatformFilter({
-    required this.platforms,
-    required this.selectedId,
-    required this.onSelected,
-  });
+/// Botao "Filtros" com a contagem de opcoes selecionadas a vista.
+class _FilterButton extends StatelessWidget {
+  const _FilterButton({required this.count, required this.onPressed});
 
-  final List<Platform> platforms;
-  final int? selectedId;
-  final ValueChanged<int?> onSelected;
+  final int count;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    if (platforms.isEmpty) return const SizedBox(height: 8);
+    final bool active = count > 0;
+    final Color foreground = active ? AppColors.onBrand : AppColors.textPrimary;
+    final Color border = active ? AppColors.brand : AppColors.border;
 
-    return SizedBox(
-      height: 48,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        itemCount: platforms.length + 1,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (BuildContext context, int index) {
-          if (index == 0) {
-            return _FilterChip(
-              label: 'Todas',
-              selected: selectedId == null,
-              onTap: () => onSelected(null),
-            );
-          }
-          final Platform platform = platforms[index - 1];
-          return _FilterChip(
-            label: platform.name,
-            selected: selectedId == platform.id,
-            onTap: () => onSelected(platform.id),
-          );
-        },
+    return OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        backgroundColor: active ? AppColors.brand : AppColors.surface,
+        foregroundColor: foreground,
+        side: BorderSide(color: border),
+        shape: GhShapes.small(border: border),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(Icons.tune, size: 18, color: foreground),
+          const SizedBox(width: 6),
+          Text(
+            'Filtros',
+            style: GhFonts.labelStyle(color: foreground, size: 11, spacing: 0.6),
+          ),
+          if (active) ...<Widget>[
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(2),
+              ),
+              child: Text(
+                '$count',
+                style: GhFonts.labelStyle(
+                  color: AppColors.brandDeep,
+                  size: 10,
+                  weight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
 }
 
-class _CatalogRefinements extends StatelessWidget {
-  const _CatalogRefinements({
-    required this.genres,
-    required this.selectedGenre,
-    required this.newReleasesOnly,
-    required this.onGenreSelected,
-    required this.onNewReleasesChanged,
-  });
+/// Filtros selecionados visiveis abaixo da busca, removiveis com um toque.
+class _ActiveFiltersBar extends StatelessWidget {
+  const _ActiveFiltersBar({required this.controller});
 
-  final List<String> genres;
-  final String? selectedGenre;
-  final bool newReleasesOnly;
-  final ValueChanged<String?> onGenreSelected;
-  final ValueChanged<bool> onNewReleasesChanged;
+  final CatalogController controller;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 48,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        itemCount: genres.length + 2,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (BuildContext context, int index) {
-          if (index == 0) {
-            return _FilterChip(
-              label: 'Todos os gêneros',
-              selected: selectedGenre == null,
-              onTap: () => onGenreSelected(null),
-            );
-          }
-          if (index <= genres.length) {
-            final String genre = genres[index - 1];
-            return _FilterChip(
-              label: genre,
-              selected: selectedGenre == genre,
-              onTap: () => onGenreSelected(genre),
-            );
-          }
-          return _FilterChip(
-            label: 'Lançamentos',
-            selected: newReleasesOnly,
-            onTap: () => onNewReleasesChanged(!newReleasesOnly),
-          );
-        },
+    final List<Widget> chips = <Widget>[];
+
+    final int? platformId = controller.platformId;
+    if (platformId != null) {
+      String label = 'Plataforma';
+      for (final Platform platform in controller.platforms) {
+        if (platform.id == platformId) {
+          label = platform.name;
+          break;
+        }
+      }
+      chips.add(
+        _ActiveFilterChip(
+          label: label,
+          onDeleted: () => controller.selectPlatform(null),
+        ),
+      );
+    }
+
+    final String? genre = controller.genre;
+    if (genre != null) {
+      chips.add(
+        _ActiveFilterChip(
+          label: genreLabel(genre),
+          onDeleted: () => controller.selectGenre(null),
+        ),
+      );
+    }
+
+    if (controller.newReleasesOnly) {
+      chips.add(
+        _ActiveFilterChip(
+          label: 'Lançamentos',
+          onDeleted: () => controller.setNewReleasesOnly(false),
+        ),
+      );
+    }
+
+    if (chips.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 2, 12, 2),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Wrap(spacing: 8, runSpacing: 6, children: chips),
+          ),
+          TextButton(
+            onPressed: controller.clearFilters,
+            style: TextButton.styleFrom(foregroundColor: AppColors.textMuted),
+            child: const Text('Limpar'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActiveFilterChip extends StatelessWidget {
+  const _ActiveFilterChip({required this.label, required this.onDeleted});
+
+  final String label;
+  final VoidCallback onDeleted;
+
+  @override
+  Widget build(BuildContext context) {
+    return Chip(
+      label: Text(label),
+      onDeleted: onDeleted,
+      deleteIcon: const Icon(Icons.close, size: 14),
+      deleteIconColor: AppColors.brandSoft,
+      labelStyle: GhFonts.labelStyle(
+        color: AppColors.textPrimary,
+        size: 11,
+        spacing: 0.4,
+      ),
+      backgroundColor: AppColors.surface,
+      side: BorderSide(color: AppColors.border),
+      shape: GhShapes.small(border: AppColors.border),
+      visualDensity: VisualDensity.compact,
+    );
+  }
+}
+
+/// Folha de filtros: todas as plataformas e generos a vista, sem faixa rolavel.
+class _FiltersSheet extends StatelessWidget {
+  const _FiltersSheet({required this.controller});
+
+  final CatalogController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (BuildContext context, _) {
+        return SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.75,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Text(
+                        'Filtros',
+                        style: GhFonts.labelStyle(
+                          color: AppColors.textPrimary,
+                          size: 13,
+                          spacing: 1.2,
+                        ),
+                      ),
+                      const Spacer(),
+                      TextButton(
+                        onPressed:
+                            controller.hasFilter ? controller.clearFilters : null,
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.brandSoft,
+                        ),
+                        child: const Text('Limpar'),
+                      ),
+                    ],
+                  ),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          const _SheetLabel('Plataformas'),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: <Widget>[
+                              _FilterChip(
+                                label: 'Todas',
+                                selected: controller.platformId == null,
+                                onTap: () => controller.selectPlatform(null),
+                              ),
+                              for (final Platform platform in controller.platforms)
+                                _FilterChip(
+                                  label: platform.name,
+                                  selected: controller.platformId == platform.id,
+                                  onTap: () => controller.selectPlatform(platform.id),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          const _SheetLabel('Gêneros'),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: <Widget>[
+                              _FilterChip(
+                                label: 'Todos',
+                                selected: controller.genre == null,
+                                onTap: () => controller.selectGenre(null),
+                              ),
+                              for (final String genre in controller.genres)
+                                _FilterChip(
+                                  label: genreLabel(genre),
+                                  selected: controller.genre == genre,
+                                  onTap: () => controller.selectGenre(genre),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          const _SheetLabel('Outros'),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: <Widget>[
+                              _FilterChip(
+                                label: 'Lançamentos',
+                                selected: controller.newReleasesOnly,
+                                onTap: () => controller.setNewReleasesOnly(
+                                  !controller.newReleasesOnly,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.brand,
+                        foregroundColor: AppColors.onBrand,
+                        shape: GhShapes.small(border: AppColors.brand),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      child: const Text('Ver resultados'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SheetLabel extends StatelessWidget {
+  const _SheetLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text.toUpperCase(),
+      style: GhFonts.labelStyle(
+        color: AppColors.textMuted,
+        size: 10,
+        spacing: 1.2,
       ),
     );
   }

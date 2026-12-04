@@ -282,6 +282,16 @@ class _LibraryEntrySheetState extends State<_LibraryEntrySheet> {
               maxLength: 1000,
               style: TextStyle(color: AppColors.textPrimary, fontSize: 14),
               cursorColor: AppColors.brandSoft,
+              // Contador em pt-BR (o padrao do Flutter aparece em ingles).
+              buildCounter: (
+                BuildContext context, {
+                required int currentLength,
+                required int? maxLength,
+                required bool isFocused,
+              }) => Text(
+                '$currentLength/$maxLength',
+                style: TextStyle(color: AppColors.textMuted, fontSize: 11),
+              ),
               decoration: const InputDecoration(
                 hintText: 'Ex.: onde parei, build usada, dicas...',
               ),

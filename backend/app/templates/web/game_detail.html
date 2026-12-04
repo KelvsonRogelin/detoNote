@@ -14,7 +14,7 @@
 
 {% block content %}
 <section class="mx-auto max-w-5xl px-5 pt-12 sm:pt-16">
-  <a href="/jogos" class="chamfer-sm inline-flex items-center border border-line/15 bg-overlay/5 px-4 py-2 text-sm font-medium text-fg transition hover:border-brand/40 hover:bg-brand/10 hover:text-brandink">← Voltar ao catálogo</a>
+  <a href="{{ back_url }}" class="chamfer-sm inline-flex items-center border border-line/15 bg-overlay/5 px-4 py-2 text-sm font-medium text-fg transition hover:border-brand/40 hover:bg-brand/10 hover:text-brandink">← Voltar ao catálogo</a>
 
   <div class="mt-6 grid gap-8 lg:grid-cols-[280px_1fr]">
     {# Capa (ou gradiente com a inicial quando não há imagem) #}
@@ -22,7 +22,7 @@
       {% if game.cover_url %}
       <img src="{{ game.cover_url }}" alt="Capa de {{ game.title }}" class="h-72 w-full object-cover">
       {% else %}
-      <div class="flex h-72 items-center justify-center bg-gradient-to-br from-brand/40 to-accent/20">
+      <div class="flex h-72 items-center justify-center bg-gradient-to-br {{ cover_gradient(game.slug or game.title) }}">
         <span class="text-6xl font-bold text-fg/90">{{ game.title[0]|upper }}</span>
       </div>
       {% endif %}
@@ -31,7 +31,7 @@
     <div>
       <h1 class="text-3xl font-bold tracking-tight text-fg sm:text-4xl">{{ game.title }}</h1>
       <p class="mt-2 text-sm text-muted">
-        {{ game.genre or 'Jogo' }}{% if game.release_date %} · {{ game.release_date.year }}{% endif %}
+        {{ (game.genre|genre_label) or 'Jogo' }}{% if game.release_date %} · {{ game.release_date.year }}{% endif %}
         {% if game.developer %} · {{ game.developer }}{% endif %}
       </p>
       {% if game.is_new_release %}

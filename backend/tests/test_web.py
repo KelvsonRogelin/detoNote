@@ -305,9 +305,8 @@ def test_landing_explains_shared_library_and_features_published_guides(
     assert "sincronizada entre" in response.text
     assert "portal e o app" in response.text
     assert "Guia de Celeste" in response.text
-    assert "Guias + desafios" in response.text
-    assert "Zerar 4 jogos em 30 dias" in response.text
-    assert "Progresso ilustrativo" in response.text
+    assert "Sua biblioteca, sempre em ordem." in response.text
+    assert "Detonados por etapas" in response.text
     assert response.text.count('aria-roledescription="slide"') == 3
     assert "data-feature-prev" in response.text
     assert "data-feature-next" in response.text
@@ -479,6 +478,19 @@ def test_games_page_filters_by_genre(client: TestClient, db_session: Session) ->
     assert "Celeste" not in response.text
 
 
+def test_games_page_shows_accented_genre_labels(
+    client: TestClient, db_session: Session
+) -> None:
+    # O catalogo guarda "Acao" (ASCII); a exibicao deve trazer a grafia correta.
+    db_session.add(Game(title="Devil May Cry", slug="devil-may-cry", genre="Acao"))
+    db_session.commit()
+
+    response = client.get("/jogos")
+
+    assert response.status_code == 200
+    assert "Ação" in response.text
+
+
 def test_games_page_combines_launch_and_platform_filters(
     client: TestClient,
     db_session: Session,
@@ -577,6 +589,57 @@ def test_games_page_pagination_keeps_filters_in_links(
     # O link da proxima pagina preserva o filtro de busca.
     assert "q=Jogo" in response.text
     assert "page=2" in response.text
+
+
+def test_catalog_card_links_carry_current_filters_to_detail(
+    client: TestClient, db_session: Session
+) -> None:
+    _add_game(db_session, title="Celeste", slug="celeste")
+
+    response = client.get("/jogos", params={"q": "celeste"})
+
+    assert response.status_code == 200
+    # O card leva o estado atual do catalogo para o detalhe (volta ao mesmo ponto).
+    assert "/jogos/celeste?next=" in response.text
+
+
+def test_catalog_card_links_are_clean_without_filters(
+    client: TestClient, db_session: Session
+) -> None:
+    _add_game(db_session, title="Celeste", slug="celeste")
+
+    response = client.get("/jogos")
+
+    assert response.status_code == 200
+    # Sem estado no catalogo, o link do detalhe fica limpo (sem "next").
+    assert 'href="/jogos/celeste"' in response.text
+    assert "/jogos/celeste?next=" not in response.text
+
+
+def test_game_detail_back_link_returns_to_catalog_state(
+    client: TestClient, db_session: Session
+) -> None:
+    _add_game(db_session, title="Celeste", slug="celeste")
+
+    response = client.get("/jogos/celeste", params={"next": "/jogos?page=3&q=celeste"})
+
+    assert response.status_code == 200
+    # "Voltar ao catalogo" aponta para a mesma pagina/filtros de origem.
+    assert 'href="/jogos?page=3&amp;q=celeste"' in response.text
+
+
+def test_game_detail_back_link_ignores_external_or_foreign_targets(
+    client: TestClient, db_session: Session
+) -> None:
+    _add_game(db_session, title="Celeste", slug="celeste")
+
+    external = client.get("/jogos/celeste", params={"next": "https://evil.example"})
+    foreign = client.get("/jogos/celeste", params={"next": "/biblioteca"})
+
+    # Alvos externos ou fora do catalogo caem no catalogo limpo.
+    assert 'href="/jogos"' in external.text
+    assert "evil.example" not in external.text
+    assert 'href="/jogos"' in foreign.text
 
 
 def test_game_detail_lists_only_published_guides(client: TestClient, db_session: Session) -> None:

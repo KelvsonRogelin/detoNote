@@ -252,7 +252,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                   ...genres.map(
                     (String genre) => DropdownMenuItem<String?>(
                       value: genre,
-                      child: Text(genre),
+                      child: Text(genreLabel(genre)),
                     ),
                   ),
                 ],

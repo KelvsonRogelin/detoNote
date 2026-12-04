@@ -34,6 +34,7 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
   ChallengeController? _controller;
   bool _reminderEnabled = false;
   bool _reminderBusy = false;
+  TimeOfDay _reminderTime = const TimeOfDay(hour: 19, minute: 0);
 
   @override
   void didChangeDependencies() {
@@ -64,25 +65,65 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
 
   Future<void> _loadReminder() async {
     try {
-      final bool enabled = await NotificationService.instance.isEnabled();
+      bool enabled = await NotificationService.instance.isEnabled();
+      final TimeOfDay time = await NotificationService.instance.reminderTime();
+      // Se o jogador revogou a permissao nos ajustes do sistema, o lembrete nao
+      // tem como ser entregue: reflete o estado real (desligado) e cancela.
+      if (enabled && !await NotificationService.instance.hasPermission()) {
+        await NotificationService.instance.disable();
+        enabled = false;
+      }
       if (!mounted) return;
-      setState(() => _reminderEnabled = enabled);
+      setState(() {
+        _reminderEnabled = enabled;
+        _reminderTime = time;
+      });
     } catch (_) {
       // Plataforma sem suporte a notificacao local: mantem desligado.
     }
+  }
+
+  /// Deixa o jogador escolher o horario do lembrete diario.
+  Future<void> _pickReminderTime() async {
+    final TimeOfDay? picked = await showTimePicker(
+      context: context,
+      initialTime: _reminderTime,
+      helpText: 'Horário do lembrete diário',
+    );
+    if (picked == null) return;
+    try {
+      await NotificationService.instance.setTime(picked);
+      if (!mounted) return;
+      setState(() => _reminderTime = picked);
+      _message('Lembrete diário às ${_formatTime(picked)}.');
+    } catch (_) {
+      if (mounted) _message('Não foi possível alterar o horário neste aparelho.');
+    }
+  }
+
+  static String _formatTime(TimeOfDay time) {
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${two(time.hour)}:${two(time.minute)}';
   }
 
   Future<void> _toggleReminder(bool value) async {
     setState(() => _reminderBusy = true);
     try {
       if (value) {
-        final bool granted = await NotificationService.instance.enable();
+        final bool granted = await NotificationService.instance.enable(
+          time: _reminderTime,
+        );
         if (!mounted) return;
         setState(() {
           _reminderEnabled = granted;
           _reminderBusy = false;
         });
-        if (!granted) _message('Permissão de notificação negada.');
+        if (!granted) {
+          _message(
+            'Permissão negada. Ative as notificações do DetoNOTE nos ajustes '
+            'do aparelho para receber o lembrete.',
+          );
+        }
       } else {
         await NotificationService.instance.disable();
         if (!mounted) return;
@@ -233,7 +274,9 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
                   _ReminderCard(
                     enabled: _reminderEnabled,
                     busy: _reminderBusy,
+                    time: _reminderTime,
                     onChanged: _toggleReminder,
+                    onPickTime: _pickReminderTime,
                   ),
                   const SizedBox(height: 12),
                   _CreateTile(onTap: _openCreate),
@@ -398,12 +441,21 @@ class _ReminderCard extends StatelessWidget {
   const _ReminderCard({
     required this.enabled,
     required this.busy,
+    required this.time,
     required this.onChanged,
+    required this.onPickTime,
   });
 
   final bool enabled;
   final bool busy;
+  final TimeOfDay time;
   final ValueChanged<bool> onChanged;
+  final VoidCallback onPickTime;
+
+  String get _timeLabel {
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${two(time.hour)}:${two(time.minute)}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -438,7 +490,7 @@ class _ReminderCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   enabled
-                      ? 'Vamos te perguntar todos os dias se você jogou.'
+                      ? 'Vamos te perguntar todos os dias às $_timeLabel.'
                       : 'Um aviso por dia para você não perder o ritmo.',
                   style: TextStyle(color: AppColors.textMuted, fontSize: 11),
                 ),
@@ -451,8 +503,24 @@ class _ReminderCard extends StatelessWidget {
               height: 20,
               child: CircularProgressIndicator(strokeWidth: 2),
             )
-          else
+          else ...<Widget>[
+            if (enabled)
+              TextButton(
+                onPressed: onPickTime,
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.brandSoft,
+                  minimumSize: const Size(0, 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  textStyle: GhFonts.labelStyle(
+                    color: AppColors.brandSoft,
+                    size: 12,
+                    weight: FontWeight.w700,
+                  ),
+                ),
+                child: Text(_timeLabel),
+              ),
             Switch(value: enabled, onChanged: onChanged),
+          ],
         ],
       ),
     );

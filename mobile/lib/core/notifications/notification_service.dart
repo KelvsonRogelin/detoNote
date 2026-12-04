@@ -20,7 +20,7 @@ class NotificationService {
 
   /// Identificador fixo: agendar de novo substitui o lembrete anterior.
   static const int _reminderId = 1001;
-  static const int _defaultHour = 20;
+  static const int _defaultHour = 19;
   static const int _defaultMinute = 0;
 
   final FlutterLocalNotificationsPlugin _plugin =
@@ -83,6 +83,61 @@ class NotificationService {
     await _plugin.cancel(id: _reminderId);
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_enabledKey, false);
+  }
+
+  /// Ajusta o horario do lembrete. Se estiver ligado, reagenda na hora.
+  Future<void> setTime(TimeOfDay time) async {
+    await init();
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_hourKey, time.hour);
+    await prefs.setInt(_minuteKey, time.minute);
+    if (await isEnabled()) await _schedule(time);
+  }
+
+  /// Re-agenda o lembrete ao abrir o app quando o jogador o deixou ligado.
+  ///
+  /// Garante o "pelo menos 1 por dia": se o alarme se perdeu (app encerrado,
+  /// atualizacao do APK sem o BootReceiver, reinicio do aparelho), re-agenda
+  /// assim que o app volta a rodar.
+  Future<bool> rescheduleIfEnabled() async {
+    await init();
+    if (!await isEnabled()) return false;
+    await _schedule(await reminderTime());
+    return true;
+  }
+
+  /// A permissao de notificacao esta concedida no sistema?
+  ///
+  /// O jogador pode revogar a permissao nos ajustes do aparelho a qualquer
+  /// momento. Consultar aqui evita mostrar o lembrete como "ligado" quando ele
+  /// nao tem mais como ser entregue. Em plataformas sem permissao explicita
+  /// (desktop/testes) retorna `true`.
+  Future<bool> hasPermission() async {
+    try {
+      final AndroidFlutterLocalNotificationsPlugin? android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      if (android != null) {
+        return await android.areNotificationsEnabled() ?? false;
+      }
+
+      final IOSFlutterLocalNotificationsPlugin? ios = _plugin
+          .resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin
+          >();
+      if (ios != null) {
+        final NotificationsEnabledOptions? options = await ios
+            .checkPermissions();
+        return options?.isEnabled ?? false;
+      }
+    } catch (_) {
+      // Sem como consultar a permissao (ex.: ambiente sem plugin): nao forca
+      // o desligamento do lembrete por causa de uma falha de leitura.
+      return true;
+    }
+
+    return true;
   }
 
   Future<bool> _requestPermission() async {

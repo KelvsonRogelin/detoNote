@@ -1,5 +1,23 @@
 // Modelos do catalogo, conforme `GameRead`/`PlatformRead` da API.
 
+/// Rotulos de genero legiveis. O catalogo guarda os generos em ASCII
+/// (ex.: "Acao"); exibimos a grafia correta sem mexer nos dados da API.
+const Map<String, String> _genreLabels = <String, String>{
+  'acao': 'Ação',
+  'acao e aventura': 'Ação e Aventura',
+  'rpg de acao': 'RPG de Ação',
+  'estrategia': 'Estratégia',
+  'quebra-cabeca': 'Quebra-Cabeça',
+  'simulacao': 'Simulação',
+  'sobrevivencia': 'Sobrevivência',
+};
+
+/// Rotulo de genero legivel (mantem o valor original quando nao ha traducao).
+String genreLabel(String? value) {
+  if (value == null || value.isEmpty) return value ?? '';
+  return _genreLabels[value.trim().toLowerCase()] ?? value;
+}
+
 /// Simbolos das moedas suportadas nas ofertas (mesmo mapa do portal web).
 const Map<String, String> _currencySymbols = <String, String>{
   'BRL': r'R$',

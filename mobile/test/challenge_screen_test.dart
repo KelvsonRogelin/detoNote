@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:gamehub_mobile/core/models/challenge.dart';
 import 'package:gamehub_mobile/core/network/api_client.dart';
@@ -70,6 +71,35 @@ void main() {
 
     expect(controller.checkinCalls, 1);
     expect(find.text('Joguei hoje'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    controller.dispose();
+  });
+
+  testWidgets('lembrete ligado mostra o horário diário escolhido', (
+    WidgetTester tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'challenge_reminder_enabled': true,
+      'challenge_reminder_hour': 19,
+      'challenge_reminder_minute': 0,
+    });
+    useTallViewport(tester);
+    final _FakeChallengeController controller = _FakeChallengeController(
+      challenges: const <Challenge>[],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: ChallengeScreen(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lembrete diário'), findsOneWidget);
+    expect(find.text('Vamos te perguntar todos os dias às 19:00.'), findsOneWidget);
+    expect(find.text('19:00'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     controller.dispose();

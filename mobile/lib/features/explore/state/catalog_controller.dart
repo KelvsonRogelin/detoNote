@@ -84,6 +84,15 @@ class CatalogController extends ChangeNotifier {
     _fetchGames();
   }
 
+  /// Limpa plataforma, genero e lancamentos (a busca por texto e mantida).
+  void clearFilters() {
+    if (_platformId == null && _genre == null && !_newReleasesOnly) return;
+    _platformId = null;
+    _genre = null;
+    _newReleasesOnly = false;
+    _fetchGames();
+  }
+
   Future<void> retry() => _fetchGames();
 
   Future<void> _fetchPlatforms() async {

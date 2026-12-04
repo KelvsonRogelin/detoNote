@@ -1,7 +1,9 @@
 {# Grade de resultados do catalogo. Renderizada sozinha (HTMX) ou dentro de
    web/games.html. O id="game-grid" e o alvo do swap do HTMX. #}
-{% set gradients = ['from-brand/40 to-accent/20', 'from-accent/30 to-brand/20', 'from-success/30 to-brand/20', 'from-warning/30 to-brand/20', 'from-danger/30 to-brand/20', 'from-info/30 to-brand/20'] %}
 {% set next_url = request.url.path ~ ('?' ~ request.url.query if request.url.query else '') %}
+{# Leva a pagina/filtros atuais ate o detalhe, para o "Voltar ao catalogo" voltar
+   ao mesmo ponto. Sem estado (pagina 1 sem filtros) o link fica limpo. #}
+{% set detail_query = '?next=' ~ (next_url|urlencode) if request.url.query else '' %}
 <div id="game-grid">
   <p class="lbl mb-4 text-faint">
     {{ total }} jogo{{ '' if total == 1 else 's' }} encontrado{{ '' if total == 1 else 's' }}
@@ -13,24 +15,25 @@
     {% for game in games %}
     {% set in_library = game.id in library_game_ids %}
     <div class="chamfer group flex flex-col overflow-hidden border border-line/5 bg-surface transition duration-200 hover:-translate-y-0.5 hover:border-brand/40 hover:bg-overlay/[0.04] hover:shadow-lg hover:shadow-brand/10">
-      <a href="/jogos/{{ game.slug }}" class="block">
-        <div class="relative flex h-32 items-end bg-gradient-to-br {{ gradients[loop.index0 % gradients|length] }} p-4">
+      <a href="/jogos/{{ game.slug }}{{ detail_query }}" class="block">
+        <div class="relative flex h-32 items-end bg-gradient-to-br {{ cover_gradient(game.slug or game.title) }} p-4">
           {% if game.cover_url %}
           <img src="{{ game.cover_url }}" alt="Capa de {{ game.title }}" loading="lazy"
                class="absolute inset-0 h-full w-full object-cover">
           <div class="absolute inset-0 bg-gradient-to-t from-canvas/80 to-transparent"></div>
-          {% endif %}
+          {% else %}
           <span class="relative text-3xl font-bold text-fg/90">{{ game.title[0]|upper }}</span>
+          {% endif %}
           {% if game.is_new_release %}
           <span class="chamfer-sm absolute right-3 top-3 bg-accent/90 px-2 py-1 lbl text-canvas">Lançamento</span>
           {% endif %}
         </div>
       </a>
       <div class="flex flex-1 flex-col p-4">
-        <a href="/jogos/{{ game.slug }}" class="block">
+        <a href="/jogos/{{ game.slug }}{{ detail_query }}" class="block">
           <h3 class="truncate text-base font-semibold text-fg group-hover:text-brandink">{{ game.title }}</h3>
           <p class="mt-1 text-xs text-faint">
-            {{ game.genre or 'Jogo' }}{% if game.release_date %} · {{ game.release_date.year }}{% endif %}
+            {{ (game.genre|genre_label) or 'Jogo' }}{% if game.release_date %} · {{ game.release_date.year }}{% endif %}
           </p>
         </a>
         <div class="mt-3 flex flex-wrap gap-1.5">

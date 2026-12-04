@@ -82,10 +82,15 @@
           <ul class="divide-y divide-line/10">
             {% for game in featured[:3] %}
             <li class="flex min-w-0 items-center gap-3 py-2.5">
-              <span class="chamfer-sm grid h-10 w-10 shrink-0 place-items-center bg-gradient-to-br from-brand/30 to-accent/15 text-sm font-bold text-fg">{{ game.title[0]|upper }}</span>
+              {% if game.cover_url %}
+              <img src="{{ game.cover_url }}" alt="Capa de {{ game.title }}" loading="lazy"
+                   class="chamfer-sm h-10 w-10 shrink-0 object-cover">
+              {% else %}
+              <span class="chamfer-sm grid h-10 w-10 shrink-0 place-items-center bg-gradient-to-br {{ cover_gradient(game.slug or game.title) }} text-sm font-bold text-fg">{{ game.title[0]|upper }}</span>
+              {% endif %}
               <div class="min-w-0 flex-1">
                 <p class="truncate text-sm font-semibold text-fg">{{ game.title }}</p>
-                <p class="truncate text-xs text-faint">{{ game.genre or 'Jogo' }}{% if game.platforms %} · {% for platform_link in game.platforms[:2] %}{{ platform_link.platform.name }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</p>
+                <p class="truncate text-xs text-faint">{{ (game.genre|genre_label) or 'Jogo' }}{% if game.platforms %} · {% for platform_link in game.platforms[:2] %}{{ platform_link.platform.name }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</p>
               </div>
               {% if game.is_new_release %}<span class="chamfer-sm bg-accent/15 px-2 py-1 text-[9px] font-medium text-fg">Novo</span>{% endif %}
             </li>
@@ -97,45 +102,49 @@
         </div>
       </article>
 
-      {# Slide 3: published guides and a clearly illustrative challenge. #}
+      {# Slide 3: a biblioteca em primeiro plano enquanto os guias nao saem. #}
       <article class="feature-slide grid min-w-full items-center gap-6 bg-gradient-to-br from-info/10 via-surface to-surface p-5 sm:p-8 lg:grid-cols-2 lg:gap-12 lg:p-12"
                role="group" aria-roledescription="slide" aria-label="3 de 3">
         <div>
-          <span class="chamfer-sm inline-flex items-center gap-2 border border-info/25 bg-info/10 px-3 py-1 lbl text-brandink">
-            <span class="h-1.5 w-1.5 bg-brand"></span> Guias + desafios
+          <span class="chamfer-sm inline-flex items-center gap-2 border border-brand/30 bg-brand/10 px-3 py-1 lbl text-brandink">
+            <span class="h-1.5 w-1.5 bg-brand"></span> Sua biblioteca
           </span>
-          <h2 class="mt-4 text-3xl font-bold leading-tight tracking-tight text-fg sm:text-5xl">Avance no jogo. Alcance suas metas.</h2>
+          <h2 class="mt-4 text-3xl font-bold leading-tight tracking-tight text-fg sm:text-5xl">Sua biblioteca, sempre em ordem.</h2>
           <p class="mt-3 max-w-xl text-sm leading-relaxed text-muted sm:text-base">
-            Siga detonados por etapas e crie desafios de conclusão. O progresso é acompanhado pela sua biblioteca.
+            Registre o que você quer jogar, está jogando e já zerou. Acompanhe o progresso, guarde anotações privadas e crie desafios — tudo sincronizado entre o portal e o app.
           </p>
           <div class="mt-5 flex flex-wrap gap-3">
-            <a href="/guias" class="chamfer-sm bg-brand px-5 py-3 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">Ver detonados</a>
-            <a href="/criar-conta" class="chamfer-sm border border-line/15 bg-overlay/5 px-5 py-3 text-sm font-semibold text-fg transition hover:bg-overlay/10">Começar agora</a>
+            <a href="/criar-conta" class="chamfer-sm bg-brand px-5 py-3 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">Criar minha conta</a>
+            <a href="/jogos" class="chamfer-sm border border-line/15 bg-overlay/5 px-5 py-3 text-sm font-semibold text-fg transition hover:bg-overlay/10">Explorar catálogo</a>
           </div>
         </div>
         <div class="space-y-3">
           <div class="chamfer border border-line/10 bg-canvas p-4">
             <div class="flex items-center justify-between gap-3">
               <div>
-                <p class="lbl text-brandink">Detonado em destaque</p>
-                {% if featured_guides %}
-                <p class="mt-1 truncate text-sm font-semibold text-fg">{{ featured_guides[0].title }}</p>
-                <p class="mt-0.5 text-xs text-faint">{{ featured_guides[0].game.title }} · {{ featured_guides[0].spoiler_level.label }}</p>
-                {% else %}
-                <p class="mt-1 text-sm font-semibold text-fg">Guias organizados por etapas</p>
-                <p class="mt-0.5 text-xs text-faint">Conteúdo para sua próxima jornada</p>
-                {% endif %}
+                <p class="lbl text-brandink">Minha biblioteca</p>
+                <p class="mt-1 text-sm font-semibold text-fg">Status, progresso e anotações</p>
               </div>
-              <span class="chamfer-sm grid h-10 w-10 shrink-0 place-items-center bg-brand/15 text-lg text-brandink" aria-hidden="true">↗</span>
+              <span class="chamfer-sm bg-surface px-2 py-1 lbl text-faint">Exemplo</span>
+            </div>
+            <div class="mt-3 grid grid-cols-3 gap-2 text-center">
+              <div class="chamfer-sm border border-line/5 bg-surface py-2"><p class="num text-sm font-bold text-fg">12</p><p class="lbl mt-0.5 text-[9px] text-faint">Na fila</p></div>
+              <div class="chamfer-sm border border-line/5 bg-surface py-2"><p class="num text-sm font-bold text-fg">5</p><p class="lbl mt-0.5 text-[9px] text-faint">Jogando</p></div>
+              <div class="chamfer-sm border border-line/5 bg-surface py-2"><p class="num text-sm font-bold text-fg">23</p><p class="lbl mt-0.5 text-[9px] text-faint">Zerados</p></div>
             </div>
           </div>
-          <div class="chamfer border border-line/10 bg-surface p-4">
-            <div class="flex items-center justify-between gap-2">
-              <p class="text-sm font-semibold text-fg">Zerar 4 jogos em 30 dias</p>
-              <span class="chamfer-sm bg-brand/15 px-2 py-1 lbl text-brandink">Exemplo</span>
+          <div class="chamfer flex items-center justify-between gap-3 border border-line/10 bg-surface p-4">
+            <div class="min-w-0">
+              <p class="lbl text-brandink">Detonados por etapas</p>
+              {% if featured_guides %}
+              <p class="mt-1 truncate text-sm font-semibold text-fg">{{ featured_guides[0].title }}</p>
+              <p class="mt-0.5 text-xs text-faint">{{ featured_guides[0].game.title }} · {{ featured_guides[0].spoiler_level.label }}</p>
+              {% else %}
+              <p class="mt-1 text-sm font-semibold text-fg">Chegando em breve</p>
+              <p class="mt-0.5 text-xs text-faint">Enquanto isso, organize tudo na sua biblioteca</p>
+              {% endif %}
             </div>
-            <div class="mt-3 flex items-center justify-between text-xs text-muted"><span>Progresso ilustrativo</span><span class="num text-fg">2 / 4</span></div>
-            <div class="mt-1.5 h-1.5 bg-canvas"><div class="h-full w-1/2 bg-brand"></div></div>
+            <span class="chamfer-sm grid h-10 w-10 shrink-0 place-items-center bg-brand/15 text-lg text-brandink" aria-hidden="true">↗</span>
           </div>
         </div>
       </article>

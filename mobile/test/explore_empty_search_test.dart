@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import 'package:gamehub_mobile/core/models/support.dart';
 import 'package:gamehub_mobile/core/network/api_client.dart';
 import 'package:gamehub_mobile/core/network/api_scope.dart';
 import 'package:gamehub_mobile/core/theme/app_theme.dart';

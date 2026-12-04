@@ -129,6 +129,7 @@ NOINDEX_PATHS = (
 
 LOGIN_URL = "/entrar"
 REGISTER_URL = "/criar-conta"
+CATALOG_URL = "/jogos"
 LIBRARY_URL = "/minha-biblioteca"
 CHALLENGE_URL = "/desafios"
 SUPPORT_URL = "/suporte"
@@ -292,6 +293,49 @@ templates.env.filters["progress_milestone"] = _progress_milestone
 templates.env.filters["progress_segments"] = _progress_segments
 templates.env.filters["progress_label"] = _progress_label
 templates.env.globals["progress_milestones"] = PROGRESS_MILESTONES
+
+
+# O catalogo guarda generos em ASCII (ex.: "Acao"); exibimos com a grafia
+# correta sem mexer nos dados nem no filtro, que continua comparando o valor
+# bruto do banco.
+GENRE_LABELS: dict[str, str] = {
+    "acao": "Ação",
+    "acao e aventura": "Ação e Aventura",
+    "rpg de acao": "RPG de Ação",
+    "estrategia": "Estratégia",
+    "quebra-cabeca": "Quebra-Cabeça",
+    "simulacao": "Simulação",
+    "sobrevivencia": "Sobrevivência",
+}
+
+
+def _genre_label(value: str | None) -> str:
+    """Rotulo de genero legivel (mantem o valor quando nao ha traducao)."""
+    if not value:
+        return value or ""
+    return GENRE_LABELS.get(value.strip().lower(), value)
+
+
+# Identidade visual por jogo: um gradiente estavel derivado do titulo, para o
+# mesmo jogo manter sempre a mesma cor de capa em qualquer pagina.
+COVER_GRADIENTS: tuple[str, ...] = (
+    "from-brand/40 to-accent/20",
+    "from-accent/30 to-brand/20",
+    "from-success/30 to-brand/20",
+    "from-warning/30 to-brand/20",
+    "from-danger/30 to-brand/20",
+    "from-info/30 to-brand/20",
+)
+
+
+def _cover_gradient(seed: str | None) -> str:
+    """Gradiente estavel (mesmo jogo -> mesma capa) a partir de um texto."""
+    digest = sum(ord(char) for char in (seed or "")) % len(COVER_GRADIENTS)
+    return COVER_GRADIENTS[digest]
+
+
+templates.env.filters["genre_label"] = _genre_label
+templates.env.globals["cover_gradient"] = _cover_gradient
 
 
 def _context(
@@ -720,6 +764,12 @@ def game_detail(
     )
     best_offer_id = next((offer.id for offer in offers if offer.price_cents is not None), None)
 
+    # "Voltar ao catalogo" retorna ao mesmo ponto (pagina/filtros) de onde o
+    # jogador abriu o detalhe; sem origem valida cai no catalogo limpo.
+    back_url = _safe_next(request.query_params.get("next"), CATALOG_URL)
+    if not back_url.startswith(CATALOG_URL):
+        back_url = CATALOG_URL
+
     return templates.TemplateResponse(
         request,
         "web/game_detail.html",
@@ -732,6 +782,7 @@ def game_detail(
             library_entry=library_entry,
             offers=offers,
             best_offer_id=best_offer_id,
+            back_url=back_url,
             seo_image_url=_public_image_url(game.cover_url),
             structured_data=_video_game_schema(game),
         ),

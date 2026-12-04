@@ -195,7 +195,7 @@ class _Subtitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final String year = game.releaseDate?.year.toString() ?? '';
     final List<String> parts = <String>[
-      if (game.genre != null && game.genre!.isNotEmpty) game.genre!,
+      if (game.genre != null && game.genre!.isNotEmpty) genreLabel(game.genre),
       if (year.isNotEmpty) year,
     ];
 
