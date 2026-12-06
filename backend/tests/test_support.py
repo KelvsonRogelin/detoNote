@@ -28,7 +28,12 @@ def _auth_headers(
 ) -> dict[str, str]:
     token = client.post(
         "/api/v1/auth/register",
-        json={"name": name, "email": email, "password": PASSWORD},
+        json={
+            "name": name,
+            "username": email.split("@")[0],
+            "email": email,
+            "password": PASSWORD,
+        },
     ).json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
 
@@ -38,11 +43,13 @@ def _add_user(
     *,
     email: str = "ana@example.com",
     name: str = "Ana Jogadora",
+    username: str | None = None,
     password: str = PASSWORD,
     is_admin: bool = False,
 ) -> User:
     user = User(
         name=name,
+        username=email.split("@")[0] if username is None else username,
         email=email,
         password_hash=hash_password(password),
         is_admin=is_admin,
@@ -220,8 +227,8 @@ def test_api_rejects_unknown_type(client: TestClient) -> None:
 
 
 def test_api_list_only_returns_own_requests(client: TestClient) -> None:
-    headers_a = _auth_headers(client, email="a@gamehub.app", name="Ana")
-    headers_b = _auth_headers(client, email="b@gamehub.app", name="Bruno")
+    headers_a = _auth_headers(client, email="ana@gamehub.app", name="Ana")
+    headers_b = _auth_headers(client, email="bruno@gamehub.app", name="Bruno")
 
     client.post(
         "/api/v1/support",

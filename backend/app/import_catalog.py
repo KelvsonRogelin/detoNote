@@ -44,18 +44,21 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from urllib.request import Request, urlopen
-from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from app.core.config import BASE_DIR
+from app.core.game_covers import (
+    COVER_DIRECTORY as GAME_COVER_DIRECTORY,
+    GameCoverStore,
+    MAX_COVER_BYTES,
+    inspect_game_cover,
+)
 from app.db.session import SessionLocal
 from app.models import Game, GamePlatform, Platform
 
-COVER_DIRECTORY = Path(BASE_DIR) / "app" / "static" / "img" / "games"
-MAX_COVER_BYTES = 5 * 1024 * 1024
+COVER_DIRECTORY = GAME_COVER_DIRECTORY
 COVER_TIMEOUT_SECONDS = 20
 USER_AGENT = "DetoNOTE-catalog-importer/1.0"
 
@@ -198,21 +201,16 @@ def _fetch_cover(url: str) -> tuple[bytes, str]:
     request = Request(url, headers={"User-Agent": USER_AGENT})
     with urlopen(request, timeout=COVER_TIMEOUT_SECONDS) as response:
         content = response.read(MAX_COVER_BYTES + 1)
-    if len(content) > MAX_COVER_BYTES:
-        raise ValueError("imagem maior que 5 MB")
-
-    if content.startswith(b"\xff\xd8\xff"):
-        extension = "jpg"
-    elif content.startswith(b"\x89PNG\r\n\x1a\n"):
-        extension = "png"
-    elif len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP":
-        extension = "webp"
-    else:
-        raise ValueError("formato nao suportado (use JPG, PNG ou WebP)")
+    try:
+        extension, _, _ = inspect_game_cover(content)
+    except ValueError as error:
+        raise ValueError(str(error)) from error
     return content, extension
 
 
-def _resolve_cover(value: str, *, download: bool) -> str:
+def _resolve_cover(
+    value: str, *, download: bool, store: GameCoverStore | None = None
+) -> str:
     """Resolve a capa: baixa URL remota para o servidor ou aceita caminho local.
 
     Retorna o `cover_url` a gravar. Levanta ValueError em falha (a linha continua
@@ -226,11 +224,8 @@ def _resolve_cover(value: str, *, download: bool) -> str:
     if not download:
         return value
 
-    content, extension = _fetch_cover(value)
-    COVER_DIRECTORY.mkdir(parents=True, exist_ok=True)
-    filename = f"{uuid4().hex}.{extension}"
-    (COVER_DIRECTORY / filename).write_bytes(content)
-    return f"/static/img/games/{filename}"
+    content, _ = _fetch_cover(value)
+    return (store or GameCoverStore(COVER_DIRECTORY)).save(content).url
 
 
 # ---------------------------------------------------------------------------
@@ -312,6 +307,7 @@ def import_catalog(
 
     platforms = _platform_index(db)
     seen_slugs: set[str] = set()
+    cover_store = GameCoverStore(COVER_DIRECTORY)
 
     with db.no_autoflush:
         for record in records:
@@ -325,7 +321,11 @@ def import_catalog(
             cover_url = row.cover_url
             if cover_url is not None and cover_url.startswith(("http://", "https://")):
                 try:
-                    cover_url = _resolve_cover(cover_url, download=download_covers and not dry_run)
+                    cover_url = _resolve_cover(
+                        cover_url,
+                        download=download_covers and not dry_run,
+                        store=cover_store,
+                    )
                 except (ValueError, OSError) as error:
                     result.errors.append(f"linha {line}: capa ignorada ({error})")
                     cover_url = None

@@ -12,6 +12,10 @@ import '../state/auth_scope.dart';
 /// Chave usada para guardar as credenciais no "Lembrar-me".
 const String _rememberKey = 'detonote.remember_credentials';
 
+/// Formato do username: 3 a 30 caracteres, começa com letra e aceita letras
+/// (maiúsculas ou minúsculas), números, ponto e underline.
+final RegExp _usernamePattern = RegExp(r'^[A-Za-z][A-Za-z0-9._]{1,28}[A-Za-z0-9]$');
+
 /// Tela de entrada: alterna entre login e criacao de conta.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -22,6 +26,7 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _name = TextEditingController();
+  final TextEditingController _username = TextEditingController();
   final TextEditingController _email = TextEditingController();
   final TextEditingController _password = TextEditingController();
 
@@ -30,6 +35,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _remember = false;
 
   String? _nameError;
+  String? _usernameError;
   String? _emailError;
   String? _passwordError;
 
@@ -66,6 +72,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void dispose() {
     _name.dispose();
+    _username.dispose();
     _email.dispose();
     _password.dispose();
     super.dispose();
@@ -76,6 +83,7 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() {
       _registerMode = !_registerMode;
       _nameError = null;
+      _usernameError = null;
       _emailError = null;
       _passwordError = null;
     });
@@ -84,11 +92,17 @@ class _LoginScreenState extends State<LoginScreen> {
   /// Validacao local antes de chamar a API. Retorna `true` se estiver ok.
   bool _validate() {
     final String name = _name.text.trim();
+    final String username = _username.text.trim();
     final String email = _email.text.trim();
     final String password = _password.text;
 
     setState(() {
       _nameError = _registerMode && name.length < 2 ? 'Informe ao menos 2 caracteres.' : null;
+      _usernameError = !_registerMode
+          ? null
+          : (_usernamePattern.hasMatch(username)
+                ? null
+                : 'Use de 3 a 30 caracteres, começando com uma letra.');
       _emailError = (!email.contains('@') || email.length < 5)
           ? 'Informe um e-mail válido.'
           : null;
@@ -96,7 +110,10 @@ class _LoginScreenState extends State<LoginScreen> {
           password.length < 8 ? 'A senha precisa ter ao menos 8 caracteres.' : null;
     });
 
-    return _nameError == null && _emailError == null && _passwordError == null;
+    return _nameError == null &&
+        _usernameError == null &&
+        _emailError == null &&
+        _passwordError == null;
   }
 
   Future<void> _submit() async {
@@ -105,7 +122,12 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!_validate()) return;
 
     if (_registerMode) {
-      await auth.register(name: _name.text, email: _email.text, password: _password.text);
+      await auth.register(
+        name: _name.text,
+        username: _username.text,
+        email: _email.text,
+        password: _password.text,
+      );
     } else {
       // "Lembrar-me": guarda ou limpa e-mail/senha antes de tentar o login.
       await _persistRemember();
@@ -158,6 +180,25 @@ class _LoginScreenState extends State<LoginScreen> {
                         textInputAction: TextInputAction.next,
                         autofillHints: const <String>[AutofillHints.name],
                         errorText: _nameError,
+                      ),
+                      const SizedBox(height: 16),
+                      GhTextField(
+                        label: 'Username',
+                        hint: 'seu.username',
+                        controller: _username,
+                        enabled: !auth.busy,
+                        textInputAction: TextInputAction.next,
+                        errorText: _usernameError,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Seu identificador público: amigos vão te adicionar por '
+                        'ele. Letras, números, ponto e underline.',
+                        style: TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 11,
+                          height: 1.4,
+                        ),
                       ),
                       const SizedBox(height: 16),
                     ],

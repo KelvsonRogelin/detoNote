@@ -22,7 +22,12 @@ from app.core.config import settings
 from app.core.security import hash_password
 from app.models import (
     Challenge,
+    ChallengeGame,
+    ChallengeShare,
+    ChallengeShareStatus,
     ChallengeStatus,
+    Friendship,
+    FriendshipStatus,
     Game,
     GameOffer,
     GamePlatform,
@@ -362,6 +367,7 @@ def test_landing_shows_personal_dashboard_for_logged_in_player(
     assert "Guia de Hades" in response.text
     assert "Guia de Sekiro" not in response.text
     assert "Destaques do catálogo" not in response.text
+    assert 'class="grid grid-cols-1 gap-3 sm:grid-cols-2"' in response.text
 
 
 def test_landing_counts_published_guides(client: TestClient, db_session: Session) -> None:
@@ -425,6 +431,8 @@ def test_games_page_lists_catalog(client: TestClient, db_session: Session) -> No
     assert response.status_code == 200
     assert "Hollow Knight" in response.text
     assert 'id="game-grid"' in response.text
+    assert 'class="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_auto_auto_auto]"' in response.text
+    assert 'class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"' in response.text
 
 
 def test_games_page_search_filters_by_title(client: TestClient, db_session: Session) -> None:
@@ -559,6 +567,9 @@ def test_games_page_paginates_results(client: TestClient, db_session: Session) -
     assert "Jogo 00" in first.text
     assert "Jogo 24" not in first.text  # A ultima entrada fica na pagina 2.
     assert "page=2" in first.text
+    assert 'id="catalog-pagination"' in first.text
+    assert 'hx-swap="outerHTML show:top"' in first.text
+    assert "col-start-2 row-start-1 justify-self-end" in first.text
 
     second = client.get("/jogos", params={"page": 2})
 
@@ -566,6 +577,8 @@ def test_games_page_paginates_results(client: TestClient, db_session: Session) -
     assert 'rel="canonical" href="https://detonote.com.br/jogos?page=2"' in second.text
     assert "Jogo 24" in second.text
     assert "Jogo 00" not in second.text
+    assert 'hx-swap="outerHTML show:top"' in second.text
+    assert "col-start-2 row-start-1 justify-self-end" in second.text
 
 
 def test_games_page_clamps_page_out_of_range(client: TestClient, db_session: Session) -> None:
@@ -892,6 +905,7 @@ def _add_user(
     *,
     name: str = "Ana Jogadora",
     email: str = "ana@example.com",
+    username: str | None = None,
     password: str = PASSWORD,
     onboarded: bool = True,
 ) -> User:
@@ -899,10 +913,13 @@ def _add_user(
 
     Por padrao ja marcamos o onboarding como visto, para os testes tratarem o
     jogador como conta recorrente. Passe `onboarded=False` para simular um
-    usuario novo (que deve receber o tutorial no primeiro acesso).
+    usuario novo (que deve receber o tutorial no primeiro acesso). O username
+    ja vem preenchido (parte local do e-mail) para nao disparar a tela
+    bloqueante de escolha de username.
     """
     user = User(
         name=name,
+        username=email.split("@")[0] if username is None else username,
         email=email,
         password_hash=hash_password(password),
         onboarding_seen_at=datetime.now(UTC) if onboarded else None,
@@ -1006,7 +1023,12 @@ def test_register_creates_user_and_starts_session(
 ) -> None:
     response = client.post(
         "/criar-conta",
-        data={"name": "Ana Jogadora", "email": "ana@example.com", "password": PASSWORD},
+        data={
+            "name": "Ana Jogadora",
+            "username": "ana",
+            "email": "ana@example.com",
+            "password": PASSWORD,
+        },
         follow_redirects=False,
     )
 
@@ -1029,7 +1051,12 @@ def test_register_rejects_duplicate_email(
 
     response = client.post(
         "/criar-conta",
-        data={"name": "Outra Pessoa", "email": "ana@example.com", "password": PASSWORD},
+        data={
+            "name": "Outra Pessoa",
+            "username": "outra",
+            "email": "ana@example.com",
+            "password": PASSWORD,
+        },
     )
 
     assert response.status_code == 409
@@ -1039,7 +1066,12 @@ def test_register_rejects_duplicate_email(
 def test_register_rejects_short_password(client: TestClient) -> None:
     response = client.post(
         "/criar-conta",
-        data={"name": "Ana Jogadora", "email": "ana@example.com", "password": "curta"},
+        data={
+            "name": "Ana Jogadora",
+            "username": "ana",
+            "email": "ana@example.com",
+            "password": "curta",
+        },
     )
 
     assert response.status_code == 400
@@ -1865,6 +1897,66 @@ def test_create_challenge_rejects_invalid_form(client: TestClient, db_session: S
     assert db_session.scalar(select(Challenge)) is None
 
 
+def test_create_challenge_with_pinned_games_from_form(
+    client: TestClient, db_session: Session
+) -> None:
+    user = _add_user(db_session)
+    game = _add_game(db_session, title="The Last of Us", slug="the-last-of-us")
+    db_session.add(
+        UserGame(user_id=user.id, game_id=game.id, status=GameStatus.WANT_TO_PLAY)
+    )
+    db_session.commit()
+    _login(client)
+
+    response = client.post(
+        "/desafios",
+        data={
+            "target_count": "2",
+            "duration_value": "1",
+            "duration_unit": "months",
+            "game_ids": [str(game.id)],
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/desafios"
+
+    challenge = db_session.scalar(select(Challenge))
+    assert challenge is not None
+    pinned = db_session.scalar(select(ChallengeGame))
+    assert pinned is not None
+    assert pinned.challenge_id == challenge.id
+    assert pinned.game_id == game.id
+
+    listing = client.get("/desafios")
+    assert "The Last of Us" in listing.text
+
+
+def test_create_challenge_rejects_games_not_in_library(
+    client: TestClient, db_session: Session
+) -> None:
+    _add_user(db_session)
+    # Jogo existe no catalogo, mas nao esta na biblioteca do jogador.
+    game = _add_game(db_session, title="Hades", slug="hades")
+    _login(client)
+
+    response = client.post(
+        "/desafios",
+        data={
+            "target_count": "2",
+            "duration_value": "1",
+            "duration_unit": "months",
+            "game_ids": [str(game.id)],
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/desafios?erro=jogos"
+    assert db_session.scalar(select(Challenge)) is None
+
+
 def test_cancel_and_remove_challenge(client: TestClient, db_session: Session) -> None:
     user = _add_user(db_session)
     challenge = Challenge(
@@ -1904,6 +1996,189 @@ def test_checkin_flow_on_page(client: TestClient, db_session: Session) -> None:
     after = client.get("/desafios")
     assert "Joguei hoje" in after.text
     assert "Marcar que joguei hoje" not in after.text
+
+
+# --- Desafios compartilhados (W6) ---
+
+
+def _befriend_web(db: Session, user_a: User, user_b: User) -> None:
+    """Cria uma amizade confirmada (para permitir convidar no desafio)."""
+    db.add(
+        Friendship(
+            requester_id=user_a.id,
+            addressee_id=user_b.id,
+            status=FriendshipStatus.ACCEPTED,
+        )
+    )
+    db.commit()
+
+
+def _make_challenge(db: Session, user: User, *, target_count: int = 2) -> Challenge:
+    challenge = Challenge(
+        user_id=user.id,
+        title="Zerar 2 jogos em 1 semana",
+        target_count=target_count,
+        start_date=date.today(),
+        end_date=date.today() + timedelta(days=6),
+    )
+    db.add(challenge)
+    db.commit()
+    db.refresh(challenge)
+    return challenge
+
+
+def test_share_challenge_from_page(client: TestClient, db_session: Session) -> None:
+    ana = _add_user(db_session)
+    bruno = _add_user(db_session, name="Bruno", email="bruno@example.com")
+    _befriend_web(db_session, ana, bruno)
+    challenge = _make_challenge(db_session, ana)
+    _login(client)
+
+    response = client.post(
+        f"/desafios/{challenge.id}/compartilhar",
+        data={"username": "bruno"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/desafios"
+    share = db_session.scalar(select(ChallengeShare))
+    assert share is not None
+    assert share.user_id == bruno.id
+    assert share.status is ChallengeShareStatus.PENDING
+    # O dono ve o amigo e o status do convite na lista.
+    db_session.expire_all()
+    listing = client.get("/desafios")
+    assert "bruno" in listing.text
+    assert "Convite pendente" in listing.text
+
+
+def test_challenge_share_uses_styled_friend_suggestions(
+    client: TestClient, db_session: Session
+) -> None:
+    ana = _add_user(db_session)
+    bruno = _add_user(
+        db_session,
+        name="Bruno Jogador",
+        email="bruno@example.com",
+        username="jogador_com_nome_muito_longo",
+    )
+    _befriend_web(db_session, ana, bruno)
+    _make_challenge(db_session, ana)
+    _login(client)
+
+    response = client.get("/desafios")
+
+    assert response.status_code == 200
+    assert 'role="listbox"' in response.text
+    assert 'data-username="jogador_com_nome_muito_longo"' in response.text
+    assert 'class="brand-mark chamfer-sm h-9 w-9 shrink-0 text-xs"' in response.text
+    assert "jogador_com_nome_muito_longo" in response.text
+    assert "whitespace-normal break-all" in response.text
+    assert "input.value = '';" in response.text
+    assert 'event.target.closest(\'button[type="submit"]\')' in response.text
+    assert "<datalist" not in response.text
+
+
+def test_share_challenge_rejects_non_friend_on_page(
+    client: TestClient, db_session: Session
+) -> None:
+    ana = _add_user(db_session)
+    _add_user(db_session, name="Bruno", email="bruno@example.com")
+    challenge = _make_challenge(db_session, ana)
+    _login(client)
+
+    response = client.post(
+        f"/desafios/{challenge.id}/compartilhar",
+        data={"username": "bruno"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("/desafios?msg=")
+    assert "amigos" in response.headers["location"]
+    assert db_session.scalar(select(ChallengeShare)) is None
+
+
+def test_accept_challenge_invite_on_page(client: TestClient, db_session: Session) -> None:
+    ana = _add_user(db_session)
+    bruno = _add_user(db_session, name="Bruno", email="bruno@example.com")
+    _befriend_web(db_session, ana, bruno)
+    challenge = _make_challenge(db_session, ana)
+    share = ChallengeShare(
+        challenge_id=challenge.id, user_id=bruno.id, status=ChallengeShareStatus.PENDING
+    )
+    db_session.add(share)
+    db_session.commit()
+    db_session.refresh(share)
+    _login(client, email="bruno@example.com")
+
+    invite_page = client.get("/desafios")
+    assert "Convites de desafio" in invite_page.text
+    assert "ana" in invite_page.text
+
+    response = client.post(
+        f"/desafios/convites/{share.id}/aceitar", follow_redirects=False
+    )
+
+    assert response.status_code == 303
+    db_session.refresh(share)
+    assert share.status is ChallengeShareStatus.ACCEPTED
+
+    # Passa a ver o desafio como participante, com o placar.
+    db_session.expire_all()
+    listing = client.get("/desafios")
+    assert "Compartilhado por" in listing.text
+    assert "Placar do desafio" in listing.text
+    assert "1º" in listing.text
+    assert "2º" in listing.text
+    assert "Sair do desafio" in listing.text
+
+
+def test_decline_challenge_invite_on_page(client: TestClient, db_session: Session) -> None:
+    ana = _add_user(db_session)
+    bruno = _add_user(db_session, name="Bruno", email="bruno@example.com")
+    _befriend_web(db_session, ana, bruno)
+    challenge = _make_challenge(db_session, ana)
+    share = ChallengeShare(
+        challenge_id=challenge.id, user_id=bruno.id, status=ChallengeShareStatus.PENDING
+    )
+    db_session.add(share)
+    db_session.commit()
+    db_session.refresh(share)
+    _login(client, email="bruno@example.com")
+
+    response = client.post(
+        f"/desafios/convites/{share.id}/recusar", follow_redirects=False
+    )
+
+    assert response.status_code == 303
+    db_session.refresh(share)
+    assert share.status is ChallengeShareStatus.DECLINED
+    listing = client.get("/desafios")
+    assert "Convites de desafio" not in listing.text
+    assert "Você ainda não tem desafios." in listing.text
+
+
+def test_leave_shared_challenge_on_page(client: TestClient, db_session: Session) -> None:
+    ana = _add_user(db_session)
+    bruno = _add_user(db_session, name="Bruno", email="bruno@example.com")
+    _befriend_web(db_session, ana, bruno)
+    challenge = _make_challenge(db_session, ana)
+    share = ChallengeShare(
+        challenge_id=challenge.id, user_id=bruno.id, status=ChallengeShareStatus.ACCEPTED
+    )
+    db_session.add(share)
+    db_session.commit()
+    db_session.refresh(share)
+    _login(client, email="bruno@example.com")
+
+    response = client.post(f"/desafios/{challenge.id}/sair", follow_redirects=False)
+
+    assert response.status_code == 303
+    assert db_session.scalar(select(ChallengeShare)) is None
+    listing = client.get("/desafios")
+    assert "Você ainda não tem desafios." in listing.text
 
 
 # ---------------------------------------------------------------------------

@@ -44,7 +44,12 @@ def _register(
 ):
     return client.post(
         "/api/v1/auth/register",
-        json={"name": name, "email": email, "password": password},
+        json={
+            "name": name,
+            "username": email.split("@")[0],
+            "email": email,
+            "password": password,
+        },
     )
 
 

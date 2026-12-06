@@ -10,11 +10,12 @@ from calendar import monthrange
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import (
     Challenge,
+    ChallengeShareStatus,
     ChallengeStatus,
     ChallengeUnit,
     GameStatus,
@@ -55,60 +56,231 @@ def default_title(target_count: int, value: int, unit: ChallengeUnit) -> str:
     return f"Zerar {target_count} {game_word} em {value} {unit_word}"
 
 
-def count_completed(db: Session, challenge: Challenge) -> int:
-    """Jogos zerados pelo usuario dentro do periodo do desafio."""
+def _period_bounds(challenge: Challenge) -> tuple[datetime, datetime]:
+    """Intervalo em que um jogo zerado conta para o desafio.
+
+    O limite inferior e o instante de criacao do desafio: um jogo ja zerado
+    antes de o desafio existir nao pode avancar a meta (mesmo que tenha sido
+    zerado no mesmo dia). O limite superior e o fim do ultimo dia do prazo.
+    """
     start = datetime.combine(challenge.start_date, time.min, tzinfo=UTC)
+    created_at = challenge.created_at
+    if created_at is not None:
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=UTC)
+        else:
+            created_at = created_at.astimezone(UTC)
+        if created_at > start:
+            start = created_at
     end = datetime.combine(challenge.end_date, time.max, tzinfo=UTC)
-    return (
-        db.scalar(
-            select(func.count())
-            .select_from(UserGame)
-            .where(
-                UserGame.user_id == challenge.user_id,
+    return start, end
+
+
+def completed_game_ids(db: Session, challenge: Challenge, user_id: int) -> set[int]:
+    """Jogos que `user_id` zerou dentro do periodo do desafio.
+
+    Cada participante (dono ou amigo convidado) tem o proprio progresso, entao
+    a contagem nunca vem do `challenge.user_id`: quem exibe informa de quem e o
+    progresso desejado.
+    """
+    start, end = _period_bounds(challenge)
+    return set(
+        db.scalars(
+            select(UserGame.game_id).where(
+                UserGame.user_id == user_id,
                 UserGame.status == GameStatus.COMPLETED,
                 UserGame.completed_at.is_not(None),
                 UserGame.completed_at >= start,
                 UserGame.completed_at <= end,
             )
-        )
-        or 0
+        ).all()
     )
 
 
+def challenge_completed_count(challenge: Challenge, completed_ids: set[int]) -> int:
+    """Conta fixados nas vagas reservadas e limita os jogos aleatorios ao restante."""
+    pinned_ids = {item.game_id for item in challenge.games}
+    completed_pinned = len(pinned_ids & completed_ids)
+    open_slots = max(0, challenge.target_count - len(pinned_ids))
+    completed_open = len(completed_ids - pinned_ids)
+    return completed_pinned + min(completed_open, open_slots)
+
+
 def evaluate_status(
-    challenge: Challenge, completed_count: int, reference: date
+    challenge: Challenge,
+    *,
+    completed_count: int,
+    completed_ids: set[int],
+    reference: date,
 ) -> ChallengeStatus:
-    """Status efetivo do desafio (cancelamento tem prioridade)."""
+    """Status efetivo do desafio (cancelamento tem prioridade).
+
+    Quando ha jogos fixados, alem de bater a contagem e preciso que todos eles
+    estejam entre os jogos zerados no periodo.
+    """
     if challenge.status is ChallengeStatus.CANCELLED:
         return ChallengeStatus.CANCELLED
-    if completed_count >= challenge.target_count:
+    pinned_done = all(item.game_id in completed_ids for item in challenge.games)
+    if completed_count >= challenge.target_count and pinned_done:
         return ChallengeStatus.COMPLETED
     if reference > challenge.end_date:
         return ChallengeStatus.FAILED
     return ChallengeStatus.ACTIVE
 
 
+def challenge_completion_at(
+    db: Session, challenge: Challenge, user_id: int
+) -> datetime | None:
+    """Instante em que o participante atingiu a meta, se ja concluiu.
+
+    Jogos fixados so contam quando todos estiverem concluidos. As vagas
+    restantes sao preenchidas pelos jogos nao fixados com menor data.
+    """
+    start, end = _period_bounds(challenge)
+    rows = db.execute(
+        select(UserGame.game_id, UserGame.completed_at).where(
+            UserGame.user_id == user_id,
+            UserGame.status == GameStatus.COMPLETED,
+            UserGame.completed_at.is_not(None),
+            UserGame.completed_at >= start,
+            UserGame.completed_at <= end,
+        )
+    ).all()
+    completed_at_by_game = {
+        game_id: (
+            completed_at.replace(tzinfo=UTC)
+            if completed_at.tzinfo is None
+            else completed_at.astimezone(UTC)
+        )
+        for game_id, completed_at in rows
+    }
+
+    pinned_ids = {item.game_id for item in challenge.games}
+    if not pinned_ids.issubset(completed_at_by_game):
+        return None
+
+    open_slots = max(0, challenge.target_count - len(pinned_ids))
+    open_dates = sorted(
+        completed_at
+        for game_id, completed_at in completed_at_by_game.items()
+        if game_id not in pinned_ids
+    )
+    if len(open_dates) < open_slots:
+        return None
+
+    required_dates = [completed_at_by_game[game_id] for game_id in pinned_ids]
+    required_dates.extend(open_dates[:open_slots])
+    return max(required_dates)
+
+
+@dataclass(frozen=True)
+class ChallengeProgress:
+    """Progresso efetivo e IDs zerados no periodo."""
+
+    completed_count: int
+    completed_game_ids: frozenset[int]
+
+
 def sync_challenges(
     db: Session, challenges: list[Challenge], *, reference: date | None = None
-) -> dict[int, int]:
-    """Recalcula o progresso e persiste mudancas de status de uma lista.
+) -> dict[int, ChallengeProgress]:
+    """Recalcula o progresso do DONO e persiste mudancas de status de uma lista.
 
-    Retorna um mapa `challenge_id -> total zerado`, para quem exibe nao precisar
-    consultar o banco de novo.
+    O status persistido em `Challenge.status` reflete sempre o dono do desafio
+    (os participantes convidados tem o proprio status derivado, sem persistir).
+    Retorna um mapa `challenge_id -> ChallengeProgress` do dono, para quem exibe
+    nao precisar consultar o banco de novo.
     """
     reference = reference or today()
-    counts: dict[int, int] = {}
+    progress: dict[int, ChallengeProgress] = {}
     dirty = False
     for challenge in challenges:
-        completed = count_completed(db, challenge)
-        counts[challenge.id] = completed
-        status = evaluate_status(challenge, completed, reference)
+        completed_ids = completed_game_ids(db, challenge, challenge.user_id)
+        completed = challenge_completed_count(challenge, completed_ids)
+        progress[challenge.id] = ChallengeProgress(completed, frozenset(completed_ids))
+        status = evaluate_status(
+            challenge,
+            completed_count=completed,
+            completed_ids=completed_ids,
+            reference=reference,
+        )
         if status is not challenge.status:
             challenge.status = status
             dirty = True
     if dirty:
         db.commit()
-    return counts
+    return progress
+
+
+def progress_for(
+    db: Session, challenge: Challenge, user_id: int, *, reference: date | None = None
+) -> ChallengeProgress:
+    """Progresso de um usuario especifico (dono ou participante) no desafio."""
+    completed_ids = completed_game_ids(db, challenge, user_id)
+    completed = challenge_completed_count(challenge, completed_ids)
+    return ChallengeProgress(completed, frozenset(completed_ids))
+
+
+@dataclass(frozen=True)
+class ParticipantProgress:
+    """Linha do placar: o progresso de um participante no desafio."""
+
+    user_id: int
+    is_owner: bool
+    progress: ChallengeProgress
+    status: ChallengeStatus
+    completion_at: datetime | None = None
+
+
+def accepted_participant_ids(challenge: Challenge) -> list[int]:
+    """IDs dos amigos que ja aceitaram o convite (nao inclui o dono)."""
+    return [
+        share.user_id
+        for share in challenge.shares
+        if share.status is ChallengeShareStatus.ACCEPTED
+    ]
+
+
+def participant_progress(
+    db: Session, challenge: Challenge, *, reference: date | None = None
+) -> list[ParticipantProgress]:
+    """Progresso de todos os participantes (dono primeiro, depois os aceitos).
+
+    O status de cada um e derivado do proprio progresso sobre a mesma meta e os
+    mesmos jogos fixados. `Challenge.status` guarda apenas o status do dono
+    (e o cancelamento, que vale para todos).
+    """
+    reference = reference or today()
+    rows: list[ParticipantProgress] = []
+    participants = [(challenge.user_id, True)]
+    participants += [(user_id, False) for user_id in accepted_participant_ids(challenge)]
+    for user_id, is_owner in participants:
+        progress = progress_for(db, challenge, user_id, reference=reference)
+        status = evaluate_status(
+            challenge,
+            completed_count=progress.completed_count,
+            completed_ids=set(progress.completed_game_ids),
+            reference=reference,
+        )
+        completion_at = (
+            challenge_completion_at(db, challenge, user_id)
+            if status in (ChallengeStatus.COMPLETED, ChallengeStatus.CANCELLED)
+            else None
+        )
+        rows.append(
+            ParticipantProgress(user_id, is_owner, progress, status, completion_at)
+        )
+
+    return sorted(
+        rows,
+        key=lambda item: (
+            item.completion_at is None,
+            item.completion_at.timestamp() if item.completion_at else 0,
+            -item.progress.completed_count if item.completion_at is None else 0,
+            0 if item.is_owner else 1,
+            item.user_id,
+        ),
+    )
 
 
 @dataclass(frozen=True)

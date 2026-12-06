@@ -17,12 +17,16 @@ class ChallengeController extends ChangeNotifier {
 
   ChallengeLoadStatus _status = ChallengeLoadStatus.loading;
   List<Challenge> _challenges = const <Challenge>[];
+  List<ChallengeInvite> _invites = const <ChallengeInvite>[];
   ChallengeStatus? _filter;
   Checkin _checkin = Checkin.empty;
   String? _errorMessage;
 
   ChallengeLoadStatus get status => _status;
   List<Challenge> get challenges => _challenges;
+
+  /// Convites pendentes recebidos de amigos, para aceitar ou recusar.
+  List<ChallengeInvite> get invites => _invites;
   ChallengeStatus? get filter => _filter;
   Checkin get checkin => _checkin;
   String? get errorMessage => _errorMessage;
@@ -61,12 +65,14 @@ class ChallengeController extends ChangeNotifier {
     required int durationValue,
     required ChallengeUnit durationUnit,
     String? title,
+    List<int> gameIds = const <int>[],
   }) async {
     final Challenge created = await _repository.create(
       targetCount: targetCount,
       durationValue: durationValue,
       durationUnit: durationUnit,
       title: title,
+      gameIds: gameIds,
     );
     _challenges = _sorted(<Challenge>[created, ..._challenges]);
     _status = ChallengeLoadStatus.loaded;
@@ -100,10 +106,45 @@ class ChallengeController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Aceita um convite: o desafio passa a aparecer na lista e o convite some.
+  /// Lanca [ApiException] em caso de erro.
+  Future<void> acceptInvite(ChallengeInvite invite) async {
+    await _repository.acceptInvite(invite.id);
+    _invites = _invites
+        .where((ChallengeInvite item) => item.id != invite.id)
+        .toList(growable: false);
+    await _reload();
+  }
+
+  /// Recusa um convite (ele some da lista). Lanca [ApiException] em erro.
+  Future<void> declineInvite(ChallengeInvite invite) async {
+    await _repository.declineInvite(invite.id);
+    _invites = _invites
+        .where((ChallengeInvite item) => item.id != invite.id)
+        .toList(growable: false);
+    notifyListeners();
+  }
+
+  /// Convida um amigo (pelo username) para o desafio. Lanca [ApiException].
+  Future<void> share(int challengeId, String username) async {
+    await _repository.share(challengeId, username);
+    await _reload();
+  }
+
+  /// Sai de um desafio compartilhado. Lanca [ApiException] em erro.
+  Future<void> leave(int challengeId) async {
+    await _repository.leave(challengeId);
+    _challenges = _challenges
+        .where((Challenge item) => item.id != challengeId)
+        .toList(growable: false);
+    notifyListeners();
+  }
+
   Future<void> _reload() async {
     try {
       final List<Challenge> loaded = await _repository.list();
       _checkin = await _repository.today();
+      _invites = await _repository.invites();
       _challenges = _sorted(loaded);
       _status = ChallengeLoadStatus.loaded;
     } on ApiException catch (error) {

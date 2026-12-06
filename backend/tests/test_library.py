@@ -25,7 +25,12 @@ OTHER_EMAIL = "bruno@gamehub.app"
 def _auth_headers(client: TestClient, *, email: str = EMAIL, name: str = NAME) -> dict[str, str]:
     token = client.post(
         "/api/v1/auth/register",
-        json={"name": name, "email": email, "password": PASSWORD},
+        json={
+            "name": name,
+            "username": email.split("@")[0],
+            "email": email,
+            "password": PASSWORD,
+        },
     ).json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
 

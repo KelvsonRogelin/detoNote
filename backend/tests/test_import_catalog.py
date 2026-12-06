@@ -12,8 +12,10 @@ Contrato verificado:
 from __future__ import annotations
 
 from datetime import date
+from io import BytesIO
 from pathlib import Path
 
+from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -39,6 +41,12 @@ def _games(db: Session) -> list[Game]:
 
 def _platforms(db: Session) -> list[Platform]:
     return list(db.scalars(select(Platform).order_by(Platform.name)).all())
+
+
+def _jpeg_bytes() -> bytes:
+    buffer = BytesIO()
+    Image.new("RGB", (60, 90), color=(30, 80, 120)).save(buffer, format="JPEG")
+    return buffer.getvalue()
 
 
 class _FakeResponse:
@@ -220,7 +228,7 @@ def test_dry_run_writes_nothing(db_session: Session, tmp_path: Path) -> None:
 def test_import_downloads_remote_cover(
     db_session: Session, tmp_path: Path, monkeypatch
 ) -> None:
-    jpg = b"\xff\xd8\xff\xe0" + b"0" * 64
+    jpg = _jpeg_bytes()
     monkeypatch.setattr(importer, "urlopen", lambda request, timeout: _FakeResponse(jpg))
     covers = tmp_path / "covers"
     monkeypatch.setattr(importer, "COVER_DIRECTORY", covers)

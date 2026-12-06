@@ -1,0 +1,43 @@
+{% extends "web/base.html" %}
+{% block title %}Escolha seu username — DetoNOTE{% endblock %}
+{% block description %}Escolha o username que identifica você no DetoNOTE para adicionar amigos.{% endblock %}
+
+{% block content %}
+<section class="mx-auto max-w-md px-5 py-16">
+  <h1 class="text-2xl font-bold tracking-tight text-fg">Escolha seu username</h1>
+  <p class="mt-2 text-sm text-muted">
+    Agora o DetoNOTE usa um <strong class="text-fg">username</strong> para você adicionar e ser
+    encontrado por amigos. O e-mail continua sendo usado apenas para entrar — ele não aparece
+    para os outros jogadores.
+  </p>
+
+  {% if error %}
+  <div class="chamfer-sm mt-6 border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">{{ error }}</div>
+  {% endif %}
+
+  <form method="post" action="/escolher-username/definir" class="mt-6 space-y-4">
+    <input type="hidden" name="next" value="{{ next or '' }}">
+    <div>
+      <label for="username" class="lbl text-muted">Username</label>
+      <input id="username" type="text" name="username" required minlength="3" maxlength="30"
+             autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="seu.username"
+             value="{{ username or '' }}"
+             hx-get="/escolher-username/disponivel" hx-trigger="keyup changed delay:400ms"
+             hx-target="#username-status" hx-swap="innerHTML"
+             class="chamfer-sm mt-1.5 w-full border border-line/10 bg-surface px-4 py-2.5 text-sm text-fg placeholder:text-faint focus:border-brand focus:outline-none">
+      <p class="mt-1.5 text-xs text-faint">
+        De 3 a 30 caracteres: letras, números, ponto ou underline, começando com uma letra.
+        Maiúsculas e minúsculas são aceitas.
+      </p>
+      <p id="username-status" class="mt-1 text-xs"></p>
+    </div>
+    <button type="submit" class="chamfer-sm w-full bg-brand px-5 py-2.5 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
+      Salvar username
+    </button>
+  </form>
+
+  <form method="post" action="/sair" class="mt-4">
+    <button type="submit" class="lbl text-xs text-muted transition hover:text-fg">Sair da conta</button>
+  </form>
+</section>
+{% endblock %}

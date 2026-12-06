@@ -12,6 +12,7 @@ import '../../auth/state/auth_scope.dart';
 import '../../challenge/state/challenge_controller.dart';
 import '../../library/state/library_controller.dart';
 import '../../library/state/library_scope.dart';
+import '../../notifications/presentation/notification_bell.dart';
 
 /// Painel pessoal montado a partir da sessão e da biblioteca compartilhada.
 class HomeScreen extends StatelessWidget {
@@ -37,7 +38,10 @@ class HomeScreen extends StatelessWidget {
         trimmedName.isEmpty ? 'jogador' : trimmedName.split(RegExp(r'\s+')).first;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Início')),
+      appBar: AppBar(
+        title: const Text('Início'),
+        actions: const <Widget>[NotificationBell()],
+      ),
       body: SafeArea(
         child: ListenableBuilder(
           listenable: Listenable.merge(<Listenable>[library, challenge]),

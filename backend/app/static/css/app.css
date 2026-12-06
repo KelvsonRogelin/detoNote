@@ -77,6 +77,10 @@ body {
   font-family: var(--font-ui);
 }
 
+#game-grid {
+  scroll-margin-top: 5rem;
+}
+
 /* Cromatismo de marca discreto no topo (substitui o glow radial "de IA"). */
 body::before {
   content: '';

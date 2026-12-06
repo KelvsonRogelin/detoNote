@@ -17,7 +17,9 @@
       <p class="mt-3 max-w-2xl text-sm text-muted">
         Defina quantos jogos você quer zerar e em quanto tempo. O progresso é contado
         automaticamente: cada jogo que você marca como <span class="text-fg">Concluído</span>
-        na biblioteca avança o desafio.
+        na biblioteca avança o desafio. Você também pode <span class="text-fg">fixar jogos
+        específicos</span> da sua biblioteca — eles contam dentro da meta e precisam ser
+        zerados no prazo para o desafio ser concluído.
       </p>
     </div>
     <div class="flex flex-wrap gap-2">
@@ -30,9 +32,57 @@
     </div>
   </div>
 
-  {% if error %}
+  {% if error_msg %}
   <div class="chamfer mt-6 border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
+    {{ error_msg }}
+  </div>
+  {% elif error %}
+  <div class="chamfer mt-6 border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
+    {% if error == 'jogos' %}
+    Não foi possível criar o desafio. Escolha apenas jogos da sua biblioteca e não fixe mais jogos do que a meta permite.
+    {% else %}
     Não foi possível criar o desafio. Informe uma quantidade e um prazo válidos (1 a 365).
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {# Convites de desafio recebidos: aceite ou recuse. #}
+  {% if invites %}
+  <div class="mt-6 space-y-3">
+    <h2 class="text-lg font-semibold text-fg">Convites de desafio</h2>
+    {% for invite in invites %}
+    <div class="chamfer border border-brand/30 bg-brand/5 p-4">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="min-w-0">
+          <p class="text-sm font-semibold text-fg">{{ invite.title }}</p>
+          <p class="mt-1 text-xs text-muted">
+            <span class="text-fg">{{ invite.owner_name }}</span> te convidou para zerar
+            {{ invite.target_count }} jogo{{ '' if invite.target_count == 1 else 's' }}
+            até {{ invite.end_date.strftime('%d/%m/%Y') }}.
+          </p>
+          {% if invite.games %}
+          <ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+            {% for game in invite.games %}
+            <li class="text-xs text-muted">○ {{ game.title }}</li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+        </div>
+        <div class="flex gap-2">
+          <form method="post" action="/desafios/convites/{{ invite.id }}/aceitar">
+            <button type="submit" class="chamfer-sm bg-brand px-4 py-2 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
+              Aceitar
+            </button>
+          </form>
+          <form method="post" action="/desafios/convites/{{ invite.id }}/recusar">
+            <button type="submit" class="chamfer-sm border border-line/10 bg-overlay/5 px-4 py-2 text-sm font-semibold text-muted transition hover:text-danger">
+              Recusar
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
   </div>
   {% endif %}
 
@@ -102,6 +152,26 @@
           Criar desafio
         </button>
       </div>
+      <div class="sm:col-span-2 lg:col-span-4">
+        <p class="text-xs text-muted">Fixar jogos específicos (opcional)</p>
+        <p class="mt-1 text-xs text-faint">
+          Os jogos fixados contam dentro da meta e precisam ser zerados no prazo.
+        </p>
+        {% if library_games %}
+        <div class="chamfer-sm mt-2 flex max-h-48 flex-col gap-2 overflow-y-auto border border-line/10 bg-canvas p-3">
+          {% for game in library_games %}
+          <label class="flex items-center gap-2 text-sm text-fg">
+            <input type="checkbox" name="game_ids" value="{{ game.id }}">
+            {{ game.title }}
+          </label>
+          {% endfor %}
+        </div>
+        {% else %}
+        <p class="mt-2 text-xs text-faint">
+          Adicione jogos à sua biblioteca para poder fixá-los em um desafio.
+        </p>
+        {% endif %}
+      </div>
     </form>
   </details>
 
@@ -110,7 +180,14 @@
     {% for challenge in challenges %}
     <div class="chamfer border border-line/5 bg-surface p-5">
       <div class="flex items-start justify-between gap-2">
-        <h3 class="text-base font-semibold text-fg">{{ challenge.title }}</h3>
+        <div class="min-w-0">
+          <h3 class="text-base font-semibold text-fg">{{ challenge.title }}</h3>
+          {% if not challenge.is_owner %}
+          <p class="mt-1 text-xs text-faint">
+            Compartilhado por <span class="text-muted">{{ challenge.owner_name }}</span>
+          </p>
+          {% endif %}
+        </div>
         <span class="shrink-0 chamfer-sm px-2 py-0.5 text-[11px] font-medium {{ status_styles.get(challenge.status.value, 'bg-overlay/5 text-muted') }}">
           {{ challenge.status_label }}
         </span>
@@ -142,9 +219,96 @@
         {% elif challenge.status.value == 'failed' %}
         <p class="mt-2 text-xs text-muted">O prazo terminou antes da meta ser batida.</p>
         {% endif %}
+
+        {% if challenge.games %}
+        <ul class="mt-3 space-y-1.5 border-t border-line/5 pt-3">
+          {% for game in challenge.games %}
+          <li class="flex items-center gap-2 text-xs">
+            <span class="{{ 'text-success' if game.completed else 'text-faint' }}">{{ '✓' if game.completed else '○' }}</span>
+            <span class="{{ 'text-muted line-through' if game.completed else 'text-fg' }}">{{ game.title }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
       </div>
 
+      {# Placar lado a lado: só faz sentido quando há mais de um participante. #}
+      {% if challenge.participants|length > 1 %}
+      <div class="mt-3 border-t border-line/5 pt-3">
+        <p class="text-xs text-muted">Placar do desafio</p>
+        <ul class="mt-2 space-y-1.5">
+          {% for person in challenge.participants %}
+          <li class="flex items-center justify-between gap-2 text-xs">
+            <span class="flex min-w-0 items-center gap-2 truncate {{ 'font-semibold text-fg' if person.is_me else 'text-muted' }}">
+              <span class="num shrink-0 text-brandink">{{ person.rank }}º</span>
+              <span class="truncate">{{ person.name }}{% if person.is_owner %} · dono{% endif %}{% if person.is_me %} (você){% endif %}</span>
+            </span>
+            <span class="shrink-0 text-faint">{{ person.completed_count }}/{{ person.target_count }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+
+      {# Compartilhar com amigo: apenas o dono convida. #}
+      {% if challenge.is_owner %}
+      <div class="mt-3 border-t border-line/5 pt-3">
+        <form method="post" action="/desafios/{{ challenge.id }}/compartilhar" class="flex flex-col gap-2 sm:flex-row">
+          <div class="relative min-w-0 flex-1" data-friend-picker>
+            <input type="text" name="username" required maxlength="30"
+                   placeholder="Amigo (username)" autocomplete="off" autocapitalize="none" spellcheck="false"
+                   role="combobox" aria-autocomplete="list" aria-expanded="false"
+                   aria-controls="friend-options-{{ challenge.id }}"
+                   class="chamfer-sm w-full border border-line/10 bg-canvas px-3 py-2 text-sm text-fg">
+            <div id="friend-options-{{ challenge.id }}" role="listbox"
+                 class="chamfer absolute left-0 right-0 top-full z-30 mt-2 max-h-64 overflow-y-auto border border-line/10 bg-surface p-2 shadow-xl"
+                 hidden>
+              {% set shareable_friends = friends|selectattr('username')|list %}
+              {% if shareable_friends %}
+              {% for friend in shareable_friends %}
+              <button type="button" role="option" aria-selected="false"
+                      data-friend-option data-username="{{ friend.username }}"
+                      class="flex w-full items-center gap-3 px-2 py-2 text-left transition hover:bg-overlay/5 focus:bg-overlay/5 focus:outline-none">
+                <span class="brand-mark chamfer-sm h-9 w-9 shrink-0 text-xs">{{ initials(friend.username) }}</span>
+                <span class="min-w-0 flex-1">
+                  <span class="block whitespace-normal break-all text-sm font-semibold text-fg">{{ friend.username }}</span>
+                  <span class="block text-xs text-faint">Amigo</span>
+                </span>
+              </button>
+              {% endfor %}
+              <p data-friend-empty class="px-3 py-2 text-xs text-muted" hidden>
+                Nenhum amigo encontrado com esse username.
+              </p>
+              {% else %}
+              <div class="flex items-center gap-3 p-3">
+                <span class="brand-mark chamfer-sm grid h-9 w-9 shrink-0 place-items-center text-sm" aria-hidden="true">!</span>
+                <span>
+                  <span class="block text-sm font-semibold text-fg">Nenhum amigo disponível</span>
+                  <a href="/amigos" class="mt-0.5 inline-block text-xs text-brandink hover:underline">Adicionar amigos</a>
+                </span>
+              </div>
+              {% endif %}
+            </div>
+          </div>
+          <button type="submit" class="chamfer-sm shrink-0 bg-brand px-4 py-2 text-sm font-semibold text-onbrand transition hover:bg-brand-deep">
+            Compartilhar
+          </button>
+        </form>
+        {% if challenge.shares %}
+        <ul class="mt-2 space-y-1">
+          {% for share in challenge.shares %}
+          <li class="flex items-center justify-between gap-2 text-xs">
+            <span class="truncate text-muted">{{ share.name }}</span>
+            <span class="shrink-0 text-faint">{{ share.status_label }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+      {% endif %}
+
       <div class="mt-4 flex gap-2">
+        {% if challenge.is_owner %}
         {% if challenge.status.value == 'active' %}
         <form method="post" action="/desafios/{{ challenge.id }}/cancelar" class="flex-1">
           <button type="submit" class="chamfer-sm w-full border border-line/10 bg-overlay/5 px-4 py-2 text-sm font-semibold text-fg transition hover:bg-overlay/10">
@@ -157,6 +321,13 @@
             Remover
           </button>
         </form>
+        {% else %}
+        <form method="post" action="/desafios/{{ challenge.id }}/sair" class="flex-1">
+          <button type="submit" class="chamfer-sm w-full border border-line/10 bg-overlay/5 px-4 py-2 text-sm font-semibold text-muted transition hover:text-danger">
+            Sair do desafio
+          </button>
+        </form>
+        {% endif %}
       </div>
     </div>
     {% endfor %}
@@ -168,4 +339,116 @@
   </div>
   {% endif %}
 </section>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+  (function () {
+    document.querySelectorAll('[data-friend-picker]').forEach(function (picker) {
+      var input = picker.querySelector('[role="combobox"]');
+      var list = picker.querySelector('[role="listbox"]');
+      if (!input || !list) return;
+
+      var options = Array.prototype.slice.call(list.querySelectorAll('[data-friend-option]'));
+      var empty = list.querySelector('[data-friend-empty]');
+      var activeIndex = -1;
+
+      function visibleOptions() {
+        return options.filter(function (option) { return !option.hidden; });
+      }
+
+      function openList() {
+        list.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+      }
+
+      function closeList() {
+        list.hidden = true;
+        input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
+        options.forEach(function (option) {
+          option.setAttribute('aria-selected', 'false');
+          option.removeAttribute('id');
+        });
+        activeIndex = -1;
+      }
+
+      function filterOptions() {
+        var query = input.value.trim().toLocaleLowerCase();
+        var matchCount = 0;
+        options.forEach(function (option) {
+          var matches = option.dataset.username.toLocaleLowerCase().indexOf(query) !== -1;
+          option.hidden = !matches;
+          if (matches) matchCount += 1;
+        });
+        if (empty) empty.hidden = matchCount !== 0;
+        activeIndex = -1;
+        input.removeAttribute('aria-activedescendant');
+      }
+
+      function selectOption(option) {
+        input.value = option.dataset.username;
+        closeList();
+        input.focus();
+      }
+
+      function setActive(index) {
+        var visible = visibleOptions();
+        if (!visible.length) return;
+        activeIndex = index < 0 ? visible.length - 1 : index % visible.length;
+        options.forEach(function (option) {
+          option.setAttribute('aria-selected', 'false');
+          option.removeAttribute('id');
+        });
+        var active = visible[activeIndex];
+        active.id = input.getAttribute('aria-controls') + '-active';
+        active.setAttribute('aria-selected', 'true');
+        input.setAttribute('aria-activedescendant', active.id);
+        active.scrollIntoView({ block: 'nearest' });
+      }
+
+      input.addEventListener('focus', function () {
+        filterOptions();
+        openList();
+      });
+      input.addEventListener('input', function () {
+        filterOptions();
+        openList();
+      });
+      input.addEventListener('keydown', function (event) {
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          if (list.hidden) openList();
+          setActive(activeIndex + 1);
+        } else if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          if (list.hidden) openList();
+          setActive(activeIndex - 1);
+        } else if (event.key === 'Enter' && activeIndex >= 0) {
+          event.preventDefault();
+          var visible = visibleOptions();
+          if (visible[activeIndex]) selectOption(visible[activeIndex]);
+        } else if (event.key === 'Escape') {
+          closeList();
+        }
+      });
+      list.addEventListener('click', function (event) {
+        var option = event.target.closest('[data-friend-option]');
+        if (option) selectOption(option);
+      });
+      document.addEventListener('click', function (event) {
+        if (picker.contains(event.target)) return;
+        closeList();
+
+        var form = picker.closest('form');
+        var submitButton = event.target.closest('button[type="submit"]');
+        if (form && submitButton && form.contains(submitButton)) return;
+
+        input.value = '';
+        filterOptions();
+      });
+    });
+  })();
+</script>
 {% endblock %}

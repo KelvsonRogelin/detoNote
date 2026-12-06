@@ -10,6 +10,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 
 from app.api.deps import CurrentUser, DbSession
+from app.core import usernames
 from app.core.config import settings
 from app.core.password_reset import (
     build_password_reset_path,
@@ -29,6 +30,8 @@ from app.schemas import (
     UserCreate,
     UserLogin,
     UserRead,
+    UsernameAvailability,
+    UsernameSet,
 )
 
 router = APIRouter(prefix="/auth", tags=["Autenticação"])
@@ -59,9 +62,14 @@ def register(payload: UserCreate, db: DbSession) -> TokenWithUser:
     email = payload.email.strip().lower()
     if db.scalar(select(User.id).where(User.email == email)) is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Este e-mail já está cadastrado.")
+    if usernames.is_taken(db, payload.username):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Este username já está em uso. Escolha outro."
+        )
 
     user = User(
         name=payload.name.strip(),
+        username=payload.username,
         email=email,
         password_hash=hash_password(payload.password),
     )
@@ -69,6 +77,48 @@ def register(payload: UserCreate, db: DbSession) -> TokenWithUser:
     db.commit()
     db.refresh(user)
     return _build_token(user)
+
+
+@router.get(
+    "/username/available",
+    response_model=UsernameAvailability,
+    summary="Verifica se um username pode ser usado",
+)
+def username_available(username: str, db: DbSession) -> UsernameAvailability:
+    """Feedback em tempo real para o cadastro e a tela de escolher username."""
+    try:
+        cleaned = usernames.validate_format(username)
+    except usernames.UsernameError as problem:
+        return UsernameAvailability(
+            username=username.strip(), available=False, message=problem.message
+        )
+    if usernames.is_taken(db, cleaned):
+        return UsernameAvailability(
+            username=cleaned,
+            available=False,
+            message="Este username já está em uso. Escolha outro.",
+        )
+    return UsernameAvailability(username=cleaned, available=True)
+
+
+@router.post(
+    "/username",
+    response_model=UserRead,
+    summary="Define o username do usuário autenticado",
+)
+def set_username(payload: UsernameSet, current_user: CurrentUser, db: DbSession) -> User:
+    """Usado pelas contas antigas (sem username) e para trocar o username depois."""
+    try:
+        username = usernames.validate_available(
+            db, payload.username, exclude_user_id=current_user.id
+        )
+    except usernames.UsernameError as problem:
+        raise HTTPException(problem.status_code, problem.message) from problem
+
+    current_user.username = username
+    db.commit()
+    db.refresh(current_user)
+    return current_user
 
 
 @router.post("/login", response_model=TokenWithUser, summary="Login com e-mail e senha (JSON)")

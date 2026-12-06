@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/models/challenge.dart';
+import '../../../core/models/library.dart';
 import '../../../core/network/api_exception.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/gh_shape.dart';
@@ -8,10 +9,15 @@ import '../../../shared/widgets/gh_text_field.dart';
 import '../state/challenge_controller.dart';
 
 /// Abre a folha "Novo desafio". Retorna `true` quando um desafio e criado.
+///
+/// `library` traz os jogos da biblioteca do jogador (para fixar no desafio).
+/// E passado de fora porque o [LibraryScope] fica abaixo do [MaterialApp] e
+/// nao alcanca a folha modal.
 Future<bool?> showChallengeCreateSheet(
   BuildContext context,
-  ChallengeController controller,
-) {
+  ChallengeController controller, {
+  List<LibraryEntry> library = const <LibraryEntry>[],
+}) {
   return showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
@@ -20,15 +26,16 @@ Future<bool?> showChallengeCreateSheet(
       maxHeight: MediaQuery.sizeOf(context).height * 0.9,
     ),
     builder: (BuildContext context) =>
-        _ChallengeCreateSheet(controller: controller),
+        _ChallengeCreateSheet(controller: controller, library: library),
   );
 }
 
 /// Formulario da meta: quantos jogos zerar e em quanto tempo.
 class _ChallengeCreateSheet extends StatefulWidget {
-  const _ChallengeCreateSheet({required this.controller});
+  const _ChallengeCreateSheet({required this.controller, required this.library});
 
   final ChallengeController controller;
+  final List<LibraryEntry> library;
 
   @override
   State<_ChallengeCreateSheet> createState() => _ChallengeCreateSheetState();
@@ -39,6 +46,7 @@ class _ChallengeCreateSheetState extends State<_ChallengeCreateSheet> {
   final TextEditingController _duration = TextEditingController(text: '1');
   final TextEditingController _title = TextEditingController();
   ChallengeUnit _unit = ChallengeUnit.months;
+  final Set<int> _pinned = <int>{};
   bool _saving = false;
   String? _error;
 
@@ -71,6 +79,14 @@ class _ChallengeCreateSheetState extends State<_ChallengeCreateSheet> {
       setState(() => _error = 'Informe um prazo de 1 a 365.');
       return;
     }
+    if (_pinned.length > target) {
+      setState(
+        () => _error =
+            'Você fixou ${_pinned.length} jogos, mas a meta é $target. '
+            'Reduza os jogos fixados ou aumente a meta.',
+      );
+      return;
+    }
 
     setState(() {
       _saving = true;
@@ -83,6 +99,7 @@ class _ChallengeCreateSheetState extends State<_ChallengeCreateSheet> {
         durationValue: value,
         durationUnit: _unit,
         title: title.isEmpty ? null : title,
+        gameIds: _pinned.toList(growable: false),
       );
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -93,6 +110,63 @@ class _ChallengeCreateSheetState extends State<_ChallengeCreateSheet> {
         _error = error.message;
       });
     }
+  }
+
+  /// Secao de jogos fixados: um chip por jogo da biblioteca do jogador.
+  List<Widget> _pinnedGamesSection() {
+    final List<LibraryEntry> library = widget.library;
+    if (library.isEmpty) return const <Widget>[];
+    return <Widget>[
+      Text(
+        'JOGOS ESPECÍFICOS (OPCIONAL)',
+        style: GhFonts.labelStyle(color: AppColors.textMuted),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        'Os jogos fixados contam dentro da meta e precisam ser zerados no prazo.',
+        style: TextStyle(
+          color: AppColors.textMuted,
+          fontSize: 11,
+          height: 1.3,
+        ),
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: library.map((LibraryEntry entry) {
+          final bool selected = _pinned.contains(entry.game.id);
+          return ChoiceChip(
+            label: Text(entry.game.title),
+            selected: selected,
+            onSelected: _saving
+                ? null
+                : (_) => setState(() {
+                    if (selected) {
+                      _pinned.remove(entry.game.id);
+                    } else {
+                      _pinned.add(entry.game.id);
+                    }
+                  }),
+            showCheckmark: false,
+            labelStyle: GhFonts.labelStyle(
+              color: selected ? AppColors.onBrand : AppColors.textMuted,
+              size: 11,
+              spacing: 0.6,
+              weight: FontWeight.w600,
+            ),
+            backgroundColor: AppColors.surfaceHigh,
+            selectedColor: AppColors.brand,
+            side: BorderSide(
+              color: selected ? AppColors.brand : AppColors.border,
+            ),
+            shape: GhShapes.small(
+              border: selected ? AppColors.brand : AppColors.border,
+            ),
+          );
+        }).toList(growable: false),
+      ),
+    ];
   }
 
   @override
@@ -204,6 +278,8 @@ class _ChallengeCreateSheetState extends State<_ChallengeCreateSheet> {
               textInputAction: TextInputAction.done,
               hint: 'Ex.: Maratona de férias',
             ),
+            const SizedBox(height: 18),
+            ..._pinnedGamesSection(),
             const SizedBox(height: 18),
             Container(
               width: double.infinity,

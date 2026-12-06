@@ -16,6 +16,7 @@ class GhTextField extends StatelessWidget {
     this.textInputAction,
     this.autofillHints,
     this.onSubmitted,
+    this.onChanged,
     this.enabled = true,
   });
 
@@ -28,6 +29,7 @@ class GhTextField extends StatelessWidget {
   final TextInputAction? textInputAction;
   final Iterable<String>? autofillHints;
   final ValueChanged<String>? onSubmitted;
+  final ValueChanged<String>? onChanged;
   final bool enabled;
 
   @override
@@ -48,6 +50,7 @@ class GhTextField extends StatelessWidget {
           textInputAction: textInputAction,
           autofillHints: autofillHints,
           onSubmitted: onSubmitted,
+          onChanged: onChanged,
           style: TextStyle(color: AppColors.textPrimary, fontSize: 14),
           cursorColor: AppColors.brandSoft,
           decoration: InputDecoration(

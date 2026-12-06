@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     session_secret: str = "dev-only-session-secret-change-me-in-prod-32bytes"
     session_cookie_name: str = "gamehub_admin"
 
+    # Chave privada da API SteamGridDB; nunca e enviada para o navegador.
+    steamgriddb_api_key: str | None = None
+
     # Portal web (Jinja2 + HTMX)
     # Cookie proprio do jogador (separado do backoffice) - usado a partir do W4.
     player_session_cookie_name: str = "gamehub_player"

@@ -7,6 +7,7 @@ import 'core/storage/token_storage.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'features/auth/data/auth_repository.dart';
+import 'features/auth/presentation/choose_username_screen.dart';
 import 'features/auth/presentation/login_screen.dart';
 import 'features/auth/state/auth_controller.dart';
 import 'features/auth/state/auth_scope.dart';
@@ -123,6 +124,9 @@ class _AuthGate extends StatelessWidget {
         // Usuario novo (tutorial ainda nao visto) cai no onboarding antes do
         // shell; quem ja concluiu (web ou app) vai direto para o app.
         if (auth.needsOnboarding) return const OnboardingScreen();
+        // Contas antigas (sem username) escolhem o identificador publico antes
+        // de usar o app — mesma regra aplicada no portal web.
+        if (auth.needsUsername) return const ChooseUsernameScreen();
         return const HomeShell();
       case AuthStatus.unauthenticated:
         return const LoginScreen();

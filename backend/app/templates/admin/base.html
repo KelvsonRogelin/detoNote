@@ -80,6 +80,7 @@
         {% set items = [
           ('dashboard', '/admin', 'Dashboard', '◧'),
           ('games', '/admin/jogos', 'Jogos', '▤'),
+          ('covers', '/admin/capas-automaticas', 'Capas automáticas', '▧'),
           ('platforms', '/admin/plataformas', 'Plataformas', '◈'),
           ('genres', '/admin/generos', 'Gêneros', '◇'),
           ('editions', '/admin/edicoes', 'Edições', '⬢'),
@@ -133,11 +134,15 @@
     <div class="p-5">
       <div class="flex items-start gap-3">
         <span class="chamfer-sm grid h-8 w-8 shrink-0 place-items-center text-base font-semibold
-                     {% if feedback_level == 'error' %}bg-danger/15 text-danger{% else %}bg-success/15 text-success{% endif %}">
-          {% if feedback_level == 'error' %}!{% else %}✓{% endif %}
+                     {% if feedback_level == 'error' %}bg-danger/15 text-danger
+                     {% elif feedback_level == 'warning' %}bg-warning/15 text-warning
+                     {% else %}bg-success/15 text-success{% endif %}">
+          {% if feedback_level in ['error', 'warning'] %}!{% else %}✓{% endif %}
         </span>
         <h2 class="flex-1 pt-1 text-sm font-semibold text-fg">
-          {% if feedback_level == 'error' %}Não foi possível concluir{% else %}Tudo certo{% endif %}
+          {% if feedback_level == 'error' %}Não foi possível concluir
+          {% elif feedback_level == 'warning' %}Atenção
+          {% else %}Tudo certo{% endif %}
         </h2>
         <button type="button" data-modal-close aria-label="Fechar"
                 class="chamfer-sm -mr-1 -mt-1 grid h-7 w-7 place-items-center text-lg leading-none text-muted hover:bg-overlay/5 hover:text-fg">×</button>

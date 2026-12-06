@@ -11,10 +11,10 @@
   </p>
 
   {% if games %}
-  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
     {% for game in games %}
     {% set in_library = game.id in library_game_ids %}
-    <div class="chamfer group flex flex-col overflow-hidden border border-line/5 bg-surface transition duration-200 hover:-translate-y-0.5 hover:border-brand/40 hover:bg-overlay/[0.04] hover:shadow-lg hover:shadow-brand/10">
+    <div class="chamfer group flex min-w-0 flex-col overflow-hidden border border-line/5 bg-surface transition duration-200 hover:-translate-y-0.5 hover:border-brand/40 hover:bg-overlay/[0.04] hover:shadow-lg hover:shadow-brand/10">
       <a href="/jogos/{{ game.slug }}{{ detail_query }}" class="block">
         <div class="relative flex h-32 items-end bg-gradient-to-br {{ cover_gradient(game.slug or game.title) }} p-4">
           {% if game.cover_url %}
@@ -94,36 +94,40 @@
   {% if total_pages > 1 %}
   {% set prev_page = page - 1 %}
   {% set next_page = page + 1 %}
-  <nav class="mt-8 flex flex-wrap items-center justify-center gap-2" aria-label="Paginação do catálogo">
+  <nav id="catalog-pagination"
+       class="mt-8 grid grid-cols-2 items-center gap-x-2 gap-y-3 sm:grid-cols-[1fr_auto_1fr] sm:gap-2"
+       aria-label="Paginação do catálogo">
     {% if page > 1 %}
     <a href="{{ request.url.include_query_params(page=prev_page) }}"
        hx-get="{{ request.url.include_query_params(page=prev_page) }}"
-       hx-target="#game-grid" hx-swap="outerHTML" hx-push-url="true"
-       class="chamfer-sm border border-line/10 bg-surface px-3 py-2 text-sm text-muted transition hover:bg-overlay/10">Anterior</a>
+       hx-target="#game-grid" hx-swap="outerHTML show:top" hx-push-url="true"
+       class="chamfer-sm col-start-1 row-start-1 justify-self-start border border-line/10 bg-surface px-3 py-2 text-sm text-muted transition hover:bg-overlay/10 sm:col-start-1 sm:justify-self-end">Anterior</a>
     {% else %}
-    <span class="chamfer-sm border border-line/5 bg-surface/50 px-3 py-2 text-sm text-faint">Anterior</span>
+    <span class="chamfer-sm col-start-1 row-start-1 justify-self-start border border-line/5 bg-surface/50 px-3 py-2 text-sm text-faint sm:col-start-1 sm:justify-self-end">Anterior</span>
     {% endif %}
 
+    <div class="col-span-2 row-start-2 flex flex-wrap items-center justify-center gap-2 sm:col-span-1 sm:col-start-2 sm:row-start-1">
     {% for number in page_numbers %}
       {% if number is none %}
       <span class="px-1 text-sm text-faint">…</span>
       {% elif number == page %}
-      <span class="chamfer-sm bg-brand px-3 py-2 text-sm font-semibold text-onbrand">{{ number }}</span>
+      <span class="chamfer-sm bg-brand px-3 py-2 text-sm font-semibold text-onbrand" aria-current="page">{{ number }}</span>
       {% else %}
       <a href="{{ request.url.include_query_params(page=number) }}"
          hx-get="{{ request.url.include_query_params(page=number) }}"
-         hx-target="#game-grid" hx-swap="outerHTML" hx-push-url="true"
+         hx-target="#game-grid" hx-swap="outerHTML show:top" hx-push-url="true"
          class="chamfer-sm border border-line/10 bg-surface px-3 py-2 text-sm text-muted transition hover:bg-overlay/10">{{ number }}</a>
       {% endif %}
     {% endfor %}
+    </div>
 
     {% if page < total_pages %}
     <a href="{{ request.url.include_query_params(page=next_page) }}"
        hx-get="{{ request.url.include_query_params(page=next_page) }}"
-       hx-target="#game-grid" hx-swap="outerHTML" hx-push-url="true"
-       class="chamfer-sm border border-line/10 bg-surface px-3 py-2 text-sm text-muted transition hover:bg-overlay/10">Próxima</a>
+       hx-target="#game-grid" hx-swap="outerHTML show:top" hx-push-url="true"
+       class="chamfer-sm col-start-2 row-start-1 justify-self-end border border-line/10 bg-surface px-3 py-2 text-sm text-muted transition hover:bg-overlay/10 sm:col-start-3 sm:justify-self-start">Próxima</a>
     {% else %}
-    <span class="chamfer-sm border border-line/5 bg-surface/50 px-3 py-2 text-sm text-faint">Próxima</span>
+    <span class="chamfer-sm col-start-2 row-start-1 justify-self-end border border-line/5 bg-surface/50 px-3 py-2 text-sm text-faint sm:col-start-3 sm:justify-self-start">Próxima</span>
     {% endif %}
   </nav>
   {% endif %}

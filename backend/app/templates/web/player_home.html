@@ -70,9 +70,9 @@
   </div>
 
   {% if active_entries %}
-  <div class="grid gap-3 sm:grid-cols-2">
+  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
     {% for entry in active_entries %}
-    <article class="chamfer flex gap-4 border border-line/5 bg-surface p-4">
+    <article class="chamfer flex min-w-0 gap-4 border border-line/5 bg-surface p-4">
       {% if entry.game.cover_url %}
       <img src="{{ entry.game.cover_url }}" alt="Capa de {{ entry.game.title }}"
            class="h-20 w-16 shrink-0 object-cover">
@@ -118,10 +118,10 @@
   </div>
 
   {% if wishlist_entries %}
-  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
     {% for entry in wishlist_entries %}
     <a href="/jogos/{{ entry.game.slug }}"
-       class="chamfer border border-line/5 bg-surface p-4 transition hover:border-brand/40">
+       class="chamfer min-w-0 border border-line/5 bg-surface p-4 transition hover:border-brand/40">
       <p class="truncate font-semibold text-fg">{{ entry.game.title }}</p>
       <p class="mt-1 text-xs text-faint">{{ entry.game.genre or 'Jogo' }}</p>
       <span class="lbl mt-3 inline-block text-brandink">QUERO JOGAR</span>
@@ -142,7 +142,7 @@
     <h2 class="text-xl font-bold text-fg">Detonados para seus jogos</h2>
     <p class="mt-1 text-sm text-faint">Guias publicados ligados à sua biblioteca.</p>
   </div>
-  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
     {% for guide in recommended_guides %}
     <a href="/guias/{{ guide.slug }}"
        class="chamfer border border-line/5 bg-surface p-4 transition hover:border-brand/40">

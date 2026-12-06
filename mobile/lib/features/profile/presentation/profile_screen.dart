@@ -513,6 +513,7 @@ class _UserCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final String? handle = user?.username;
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: ShapeDecoration(
@@ -557,7 +558,9 @@ class _UserCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Conta DetoNOTE',
+                  (handle == null || handle.isEmpty)
+                      ? 'Conta DetoNOTE'
+                      : '@$handle',
                   style: TextStyle(color: AppColors.textMuted, fontSize: 12),
                 ),
               ],

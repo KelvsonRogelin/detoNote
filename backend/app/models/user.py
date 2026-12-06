@@ -3,15 +3,17 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, String, func
+from sqlalchemy import Boolean, DateTime, Index, String, column, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 
 if TYPE_CHECKING:  # pragma: no cover
-    from app.models.challenge import Challenge, PlayCheckin
+    from app.models.challenge import Challenge, ChallengeShare, PlayCheckin
+    from app.models.friendship import Friendship
     from app.models.guide import Guide, GuideProgress
     from app.models.library import UserGame
+    from app.models.notification import Notification
     from app.models.password_reset import PasswordResetToken
     from app.models.review import Review
     from app.models.support import SupportRequest
@@ -23,6 +25,12 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(120))
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    # Identificador publico usado para adicionar/pesquisar amigos. Fica nulo
+    # apenas para contas antigas (criadas antes da mudanca): o portal e o app
+    # pedem o username no proximo login e so liberam o uso depois de defini-lo.
+    # A unicidade sem diferenciar maiusculas e garantida pelo indice funcional
+    # declarado em `__table_args__`.
+    username: Mapped[str | None] = mapped_column(String(30), default=None)
     password_hash: Mapped[str] = mapped_column(String(255))
     avatar_url: Mapped[str | None] = mapped_column(String(500), default=None)
 
@@ -57,4 +65,28 @@ class User(Base):
     )
     play_checkins: Mapped[list["PlayCheckin"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
+    )
+    challenge_shares: Mapped[list["ChallengeShare"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+
+    friend_requests_sent: Mapped[list["Friendship"]] = relationship(
+        back_populates="requester",
+        foreign_keys="Friendship.requester_id",
+        cascade="all, delete-orphan",
+    )
+    friend_requests_received: Mapped[list["Friendship"]] = relationship(
+        back_populates="addressee",
+        foreign_keys="Friendship.addressee_id",
+        cascade="all, delete-orphan",
+    )
+    notifications: Mapped[list["Notification"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (
+        # Unicidade do username ignorando maiusculas/minusculas: a coluna guarda
+        # o valor como o jogador digitou, mas o indice funcional impede que
+        # "Kelvson" e "kelvson" coexistam.
+        Index("uq_users_username_lower", func.lower(column("username")), unique=True),
     )

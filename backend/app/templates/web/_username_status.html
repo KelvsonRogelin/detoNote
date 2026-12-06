@@ -1,0 +1,8 @@
+{# Fragmento HTMX: feedback em tempo real do username (cadastro e escolha). #}
+{% if status == 'ok' %}
+<span class="text-success">@{{ username }} está disponível.</span>
+{% elif status == 'taken' %}
+<span class="text-danger">{{ message }}</span>
+{% elif status == 'error' %}
+<span class="text-warning">{{ message }}</span>
+{% endif %}

@@ -6,12 +6,19 @@ import '../../challenge/presentation/challenge_screen.dart';
 import '../../challenge/state/challenge_controller.dart';
 import '../../donation/presentation/donation_screen.dart';
 import '../../explore/presentation/explore_screen.dart';
+import '../../friends/data/friends_repository.dart';
+import '../../friends/presentation/friends_screen.dart';
+import '../../friends/state/friends_controller.dart';
+import '../../friends/state/friends_scope.dart';
 import '../../guides/presentation/guides_screen.dart';
 import '../../home/presentation/home_screen.dart';
 import '../../library/data/library_repository.dart';
 import '../../library/presentation/library_screen.dart';
 import '../../library/state/library_controller.dart';
 import '../../library/state/library_scope.dart';
+import '../../notifications/data/notifications_repository.dart';
+import '../../notifications/state/notifications_controller.dart';
+import '../../notifications/state/notifications_scope.dart';
 import '../../profile/presentation/profile_screen.dart';
 
 const List<_ShellDestination> _destinations = <_ShellDestination>[
@@ -22,6 +29,7 @@ const List<_ShellDestination> _destinations = <_ShellDestination>[
     Icons.videogame_asset,
     'Biblioteca',
   ),
+  _ShellDestination(Icons.group_outlined, Icons.group, 'Amigos'),
   _ShellDestination(Icons.menu_book_outlined, Icons.menu_book, 'Guias'),
   _ShellDestination(
     Icons.emoji_events_outlined,
@@ -47,6 +55,8 @@ class _HomeShellState extends State<HomeShell> {
   int _index = 0;
   LibraryController? _library;
   ChallengeController? _challenges;
+  FriendsController? _friends;
+  NotificationsController? _notifications;
 
   @override
   void didChangeDependencies() {
@@ -56,12 +66,16 @@ class _HomeShellState extends State<HomeShell> {
     final api = ApiScope.of(context);
     _library ??= LibraryController(LibraryRepository(api))..load();
     _challenges ??= ChallengeController(ChallengeRepository(api))..load();
+    _friends ??= FriendsController(FriendsRepository(api))..load();
+    _notifications ??= NotificationsController(NotificationsRepository(api))..load();
   }
 
   @override
   void dispose() {
     _library?.dispose();
     _challenges?.dispose();
+    _friends?.dispose();
+    _notifications?.dispose();
     super.dispose();
   }
 
@@ -70,10 +84,11 @@ class _HomeShellState extends State<HomeShell> {
           onOpenCatalog: () => _selectTab(1),
           onOpenLibrary: () => _selectTab(2),
           challenge: _challenges!,
-          onOpenChallenges: () => _selectTab(4),
+          onOpenChallenges: () => _selectTab(5),
         ),
         ExploreScreen(onBack: _backToHome),
         LibraryScreen(onBack: _backToHome),
+        FriendsScreen(onBack: _backToHome),
         GuidesScreen(onBack: _backToHome),
         ChallengeScreen(controller: _challenges!, onBack: _backToHome),
         DonationScreen(onBack: _backToHome),
@@ -130,25 +145,31 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     return LibraryScope(
       controller: _library!,
-      // O gesto/botao de voltar do Android nao deve fechar o app quando o
-      // jogador esta em outra aba: volta para a Home (Inicio). Na propria Home
-      // o `canPop` fica `true` e o voltar segue o comportamento padrao (sair).
-      child: PopScope(
-        canPop: _index == 0,
-        onPopInvokedWithResult: (bool didPop, Object? result) {
-          if (didPop) return;
-          setState(() => _index = 0);
-        },
-        child: Scaffold(
-          body: IndexedStack(index: _index, children: _screens),
-          bottomNavigationBar: BottomAppBar(
-            height: 64,
-            padding: EdgeInsets.zero,
-            child: Center(
-              child: IconButton(
-                tooltip: 'Abrir menu de navegação',
-                onPressed: _openNavigationMenu,
-                icon: const Icon(Icons.menu_rounded),
+      child: FriendsScope(
+        controller: _friends!,
+        child: NotificationsScope(
+          controller: _notifications!,
+          // O gesto/botao de voltar do Android nao deve fechar o app quando o
+          // jogador esta em outra aba: volta para a Home (Inicio). Na propria
+          // Home o `canPop` fica `true` e o voltar segue o padrao (sair).
+          child: PopScope(
+            canPop: _index == 0,
+            onPopInvokedWithResult: (bool didPop, Object? result) {
+              if (didPop) return;
+              setState(() => _index = 0);
+            },
+            child: Scaffold(
+              body: IndexedStack(index: _index, children: _screens),
+              bottomNavigationBar: BottomAppBar(
+                height: 64,
+                padding: EdgeInsets.zero,
+                child: Center(
+                  child: IconButton(
+                    tooltip: 'Abrir menu de navegação',
+                    onPressed: _openNavigationMenu,
+                    icon: const Icon(Icons.menu_rounded),
+                  ),
+                ),
               ),
             ),
           ),

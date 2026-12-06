@@ -9,8 +9,10 @@ Contrato verificado:
 """
 
 from datetime import date
+from io import BytesIO
 
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -20,6 +22,13 @@ from app.models import Game, GameOffer, Guide, Platform, User
 
 ADMIN_EMAIL = "admin@gamehub.app"
 ADMIN_PASSWORD = "adminSegura123"
+
+
+def _image_bytes(image_format: str) -> bytes:
+    image = Image.new("RGB", (60, 90), color=(30, 80, 120))
+    buffer = BytesIO()
+    image.save(buffer, format=image_format)
+    return buffer.getvalue()
 
 
 def _login_admin(client: TestClient, db_session: Session) -> None:
@@ -130,7 +139,7 @@ def test_create_game_uploads_cover_and_marks_new_release(
     response = client.post(
         "/admin/jogos/novo",
         data={"title": "Jogo Novo", "release_date": date.today().isoformat()},
-        files={"cover_file": ("capa.jpg", b"\xff\xd8\xff\xd9", "image/jpeg")},
+        files={"cover_file": ("capa.jpg", _image_bytes("JPEG"), "image/jpeg")},
         follow_redirects=False,
     )
 
@@ -178,7 +187,7 @@ def test_create_game_creates_cover_directory_when_missing(
     response = client.post(
         "/admin/jogos/novo",
         data={"title": "Jogo Novo"},
-        files={"cover_file": ("capa.png", b"\x89PNG\r\n\x1a\n", "image/png")},
+        files={"cover_file": ("capa.png", _image_bytes("PNG"), "image/png")},
         follow_redirects=False,
     )
 
@@ -202,7 +211,7 @@ def test_edit_game_replaces_cover_file(
     client.post(
         "/admin/jogos/novo",
         data={"title": "Jogo Novo"},
-        files={"cover_file": ("capa.jpg", b"\xff\xd8\xff\xd9", "image/jpeg")},
+        files={"cover_file": ("capa.jpg", _image_bytes("JPEG"), "image/jpeg")},
         follow_redirects=False,
     )
     game = _get_game(db_session, "jogo-novo")
@@ -215,7 +224,7 @@ def test_edit_game_replaces_cover_file(
     response = client.post(
         f"/admin/jogos/{game.id}/editar",
         data={"title": "Jogo Novo"},
-        files={"cover_file": ("nova.png", b"\x89PNG\r\n\x1a\n", "image/png")},
+        files={"cover_file": ("nova.png", _image_bytes("PNG"), "image/png")},
         follow_redirects=False,
     )
 
@@ -242,7 +251,7 @@ def test_delete_game_removes_uploaded_cover_file(
     client.post(
         "/admin/jogos/novo",
         data={"title": "Jogo Novo"},
-        files={"cover_file": ("capa.jpg", b"\xff\xd8\xff\xd9", "image/jpeg")},
+        files={"cover_file": ("capa.jpg", _image_bytes("JPEG"), "image/jpeg")},
         follow_redirects=False,
     )
     game = _get_game(db_session, "jogo-novo")
@@ -269,7 +278,7 @@ def test_delete_game_keeps_cover_used_by_another_game(
     client.post(
         "/admin/jogos/novo",
         data={"title": "Jogo A"},
-        files={"cover_file": ("capa.jpg", b"\xff\xd8\xff\xd9", "image/jpeg")},
+        files={"cover_file": ("capa.jpg", _image_bytes("JPEG"), "image/jpeg")},
         follow_redirects=False,
     )
     game = _get_game(db_session, "jogo-a")

@@ -49,6 +49,10 @@ class AuthController extends ChangeNotifier {
   bool get needsOnboarding =>
       _status == AuthStatus.authenticated && (_user?.needsOnboarding ?? false);
 
+  /// `true` quando a conta logada ainda nao escolheu o username.
+  bool get needsUsername =>
+      _status == AuthStatus.authenticated && (_user?.needsUsername ?? false);
+
   /// Le o token salvo e valida com a API ao abrir o app.
   Future<void> bootstrap() async {
     final String? token = await _storage.readToken();
@@ -76,12 +80,38 @@ class AuthController extends ChangeNotifier {
 
   Future<bool> register({
     required String name,
+    required String username,
     required String email,
     required String password,
   }) {
     return _submit(
-      () => _repository.register(name: name, email: email, password: password),
+      () => _repository.register(
+        name: name,
+        username: username,
+        email: email,
+        password: password,
+      ),
     );
+  }
+
+  /// Verifica a disponibilidade do username (feedback em tempo real).
+  Future<UsernameAvailability> checkUsername(String username) =>
+      _repository.checkUsername(username);
+
+  /// Define o username da conta logada. Devolve `null` em caso de sucesso ou a
+  /// mensagem de erro da API (ex.: username ja em uso).
+  Future<String?> setUsername(String username) async {
+    _busy = true;
+    notifyListeners();
+    try {
+      _user = await _repository.setUsername(username);
+      return null;
+    } on ApiException catch (error) {
+      return error.message;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
   }
 
   Future<void> logout() => _clearSession();

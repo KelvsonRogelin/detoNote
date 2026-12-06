@@ -1,0 +1,46 @@
+{# Sino de notificações do header (carregado via HTMX e substituído inteiro). #}
+<details id="notif-bell" class="relative">
+  <summary class="lbl chamfer-sm relative flex cursor-pointer list-none items-center border border-line/15 p-2 text-fg hover:bg-overlay/5"
+           aria-label="Notificações">
+    <svg viewBox="0 0 24 24" fill="none" class="h-4 w-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+      <path d="M13.7 21a2 2 0 0 1-3.4 0"/>
+    </svg>
+    {% if unread %}
+    <span class="absolute -right-1.5 -top-1.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-white">{{ unread }}</span>
+    {% endif %}
+  </summary>
+  <div class="chamfer absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-1.5rem)] border border-line/10 bg-surface shadow-xl">
+    <div class="flex items-center justify-between border-b border-line/10 px-3 py-2">
+      <span class="text-sm font-semibold text-fg">Notificações</span>
+      {% if unread %}
+      <button type="button"
+              hx-post="/notificacoes/marcar-todas"
+              hx-target="#notif-bell"
+              hx-swap="outerHTML"
+              class="lbl text-xs text-muted transition hover:text-fg">
+        Marcar todas como lidas
+      </button>
+      {% endif %}
+    </div>
+    {% if notifications %}
+    <div class="max-h-96 overflow-y-auto">
+      {% for item in notifications %}
+      <form method="post" action="/notificacoes/{{ item.id }}/lida" class="border-b border-line/5 last:border-0">
+        <input type="hidden" name="next" value="{{ item.url or '/amigos' }}">
+        <button type="submit" class="flex w-full items-start gap-3 px-3 py-3 text-left transition hover:bg-overlay/5">
+          <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full {{ 'bg-accent' if not item.read_at else 'bg-transparent' }}"></span>
+          <span class="min-w-0 flex-1">
+            <span class="block text-sm {{ 'font-semibold text-fg' if not item.read_at else 'font-medium text-muted' }}">{{ item.title }}</span>
+            <span class="mt-0.5 block text-xs text-muted">{{ item.body }}</span>
+            <span class="mt-1 block text-[10px] uppercase tracking-wide text-faint">{{ item.type.label }}</span>
+          </span>
+        </button>
+      </form>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="px-3 py-6 text-center text-sm text-muted">Nada por aqui ainda.</p>
+    {% endif %}
+  </div>
+</details>

@@ -15,4 +15,12 @@ class LibraryScope extends InheritedNotifier<LibraryController> {
     assert(scope != null, 'LibraryScope não encontrado na árvore de widgets.');
     return scope!.notifier!;
   }
+
+  /// Igual a [of], mas devolve `null` quando não há [LibraryScope] acima.
+  ///
+  /// Útil em contextos fora do shell (ex.: folhas modais, que ficam acima do
+  /// [LibraryScope] na árvore) e ao abrir telas de forma isolada nos testes.
+  static LibraryController? maybeOf(BuildContext context) {
+    return context.getInheritedWidgetOfExactType<LibraryScope>()?.notifier;
+  }
 }

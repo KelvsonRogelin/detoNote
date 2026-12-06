@@ -9,6 +9,16 @@ class AuthSession {
   final AppUser user;
 }
 
+/// Resultado da checagem de disponibilidade do username (feedback em tempo real).
+class UsernameAvailability {
+  const UsernameAvailability({required this.available, this.message});
+
+  final bool available;
+
+  /// Mensagem da API quando o username nao pode ser usado (formato ou em uso).
+  final String? message;
+}
+
 /// Acesso aos endpoints `/auth/*` da API.
 class AuthRepository {
   AuthRepository(this._api);
@@ -31,6 +41,7 @@ class AuthRepository {
 
   Future<AuthSession> register({
     required String name,
+    required String username,
     required String email,
     required String password,
   }) async {
@@ -38,6 +49,7 @@ class AuthRepository {
       '/auth/register',
       body: <String, dynamic>{
         'name': name.trim(),
+        'username': username.trim(),
         'email': email.trim(),
         'password': password,
       },
@@ -47,6 +59,28 @@ class AuthRepository {
 
   Future<AppUser> currentUser() async {
     return AppUser.fromJson(await _api.get('/auth/me'));
+  }
+
+  /// Verifica em tempo real se um username pode ser usado (formato + uso).
+  Future<UsernameAvailability> checkUsername(String username) async {
+    final Map<String, dynamic> json = await _api.get(
+      '/auth/username/available',
+      query: <String, String>{'username': username.trim()},
+    );
+    return UsernameAvailability(
+      available: json['available'] as bool? ?? false,
+      message: json['message'] as String?,
+    );
+  }
+
+  /// Define o username da conta logada (usado pelas contas antigas).
+  Future<AppUser> setUsername(String username) async {
+    return AppUser.fromJson(
+      await _api.post(
+        '/auth/username',
+        body: <String, dynamic>{'username': username.trim()},
+      ),
+    );
   }
 
   /// Troca a senha da conta logada (exige a senha atual).

@@ -559,14 +559,25 @@ def _get_or_create_game(db: Session, data: dict, platforms: dict[str, Platform])
     return game
 
 
-def _get_or_create_user(db: Session, name: str, email: str, password: str, *, is_admin: bool) -> User:
+def _get_or_create_user(
+    db: Session, name: str, email: str, password: str, username: str, *, is_admin: bool
+) -> User:
     user = db.scalar(select(User).where(User.email == email))
     if user is None:
-        user = User(name=name, email=email, password_hash=hash_password(password), is_admin=is_admin)
+        user = User(
+            name=name,
+            username=username,
+            email=email,
+            password_hash=hash_password(password),
+            is_admin=is_admin,
+        )
         db.add(user)
         db.flush()
     else:
         user.is_admin = is_admin
+        # Contas de demonstracao criadas antes do username recebem um agora.
+        if user.username is None:
+            user.username = username
     return user
 
 
@@ -735,10 +746,14 @@ def seed(db: Session, *, reset: bool = False, verbose: bool = True) -> None:
         _wipe_demo(db)
 
     platforms = {name: _get_or_create_platform(db, name, maker) for name, maker in PLATFORMS}
-    admin = _get_or_create_user(db, "Administrador DetoNOTE", ADMIN_EMAIL, ADMIN_PASSWORD, is_admin=True)
-    player = _get_or_create_user(db, "Jogador Demo", PLAYER_EMAIL, PLAYER_PASSWORD, is_admin=False)
+    admin = _get_or_create_user(
+        db, "Administrador DetoNOTE", ADMIN_EMAIL, ADMIN_PASSWORD, "admin", is_admin=True
+    )
+    player = _get_or_create_user(
+        db, "Jogador Demo", PLAYER_EMAIL, PLAYER_PASSWORD, "jogador", is_admin=False
+    )
     player_two = _get_or_create_user(
-        db, "Ana Jogadora", PLAYER_TWO_EMAIL, PLAYER_TWO_PASSWORD, is_admin=False
+        db, "Ana Jogadora", PLAYER_TWO_EMAIL, PLAYER_TWO_PASSWORD, "ana", is_admin=False
     )
 
     games = {data["slug"]: _get_or_create_game(db, data, platforms) for data in GAMES}

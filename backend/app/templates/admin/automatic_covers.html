@@ -1,0 +1,436 @@
+{% extends "admin/base.html" %}
+{% block title %}Capas automáticas — DetoNOTE Backoffice{% endblock %}
+{% block heading %}Capas automáticas{% endblock %}
+{% block subheading %}Busca revisável de capas verticais pela SteamGridDB{% endblock %}
+
+{% block content %}
+<section class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+  <div class="chamfer border border-line/5 bg-surface p-4">
+    <p class="text-xs uppercase tracking-wide text-faint">Jogos sem capa</p>
+    <p class="mt-1 text-2xl font-semibold text-fg">{{ without_covers }}</p>
+  </div>
+  <div class="chamfer border border-line/5 bg-surface p-4">
+    <p class="text-xs uppercase tracking-wide text-faint">Jogos com capa</p>
+    <p class="mt-1 text-2xl font-semibold text-fg">{{ with_covers }}</p>
+  </div>
+</section>
+
+{% if not steamgriddb_configured %}
+<section class="chamfer border border-warning/30 bg-warning/5 p-4" role="status">
+  <h2 class="text-sm font-semibold text-fg">SteamGridDB ainda não configurada</h2>
+  <p class="mt-1 text-sm text-muted">
+    Defina <code class="text-fg">STEAMGRIDDB_API_KEY</code> no ambiente do backend e reinicie o serviço.
+    A chave não é exibida nesta tela.
+  </p>
+</section>
+{% endif %}
+
+<section class="chamfer border border-line/5 bg-surface">
+  <div class="border-b border-line/5 px-4 py-3">
+    <h2 class="text-sm font-semibold text-fg">Etapa 1 · Buscar capas (prévia)</h2>
+    <p class="mt-1 text-xs text-faint">
+      Pesquisa nomes e capas verticais sem baixar imagens nem alterar jogos.
+      A seleção automática exige correspondência segura; casos duvidosos ficam para revisão.
+    </p>
+  </div>
+  <div class="flex flex-col gap-4 p-4">
+    <form method="post" action="/admin/capas-automaticas/preview" class="flex flex-wrap items-center gap-3">
+      <label class="flex items-center gap-2 text-sm text-muted">
+        <input type="checkbox" name="include_existing" value="true" class="accent-brand">
+        Incluir jogos que já têm capa (substituição exigirá confirmação)
+      </label>
+      <button type="submit" {% if not steamgriddb_configured %}disabled{% endif %}
+              class="chamfer-sm bg-brand px-4 py-2 text-sm font-semibold text-onbrand hover:bg-brand-deep disabled:cursor-not-allowed disabled:opacity-50">
+        Buscar capas de todos os jogos
+      </button>
+    </form>
+    <p class="text-xs text-faint">
+      Nenhuma capa existente é substituída sem autorização explícita na etapa de teste ou processamento completo.
+    </p>
+  </div>
+</section>
+
+{% if job %}
+{% set preview_labels = {
+  'pending': 'Aguardando busca',
+  'exact': 'Correspondência exata',
+  'high_confidence': 'Alta confiança',
+  'approved': 'Aprovado manualmente',
+  'review': 'Revisão manual',
+  'not_found': 'Sem resultado',
+  'error': 'Falha na busca'
+} %}
+{% set apply_labels = {
+  'not_started': 'Ainda não baixada',
+  'pending': 'Aguardando download',
+  'applied': 'Capa associada',
+  'error': 'Falha no download',
+  'skipped': 'Preservada'
+} %}
+<section class="chamfer border border-line/5 bg-surface">
+  <header class="flex flex-col gap-3 border-b border-line/5 p-4 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <h2 class="text-sm font-semibold text-fg">
+        Processamento #{{ job.id }} ·
+        {% if job.mode == 'preview' %}Prévia
+        {% elif job.mode == 'test' %}Teste
+        {% elif job.mode == 'full' %}Completo
+        {% else %}Nova busca{% endif %}
+      </h2>
+      <p id="cover-job-progress" class="mt-1 text-xs text-muted" aria-live="polite">
+        {{ job.processed }} de {{ job.total }} processados ·
+        {% if job.status == 'running' %}Em andamento
+        {% elif job.status == 'paused' %}Pausado; pode ser retomado
+        {% elif job.status == 'completed' %}Concluído
+        {% else %}Prévia pronta para revisão{% endif %}
+      </p>
+      <p class="mt-1 text-xs text-faint">
+        {{ job_counts.get('exact', 0) }} exatos ·
+        {{ job_counts.get('high_confidence', 0) }} alta confiança ·
+        {{ job_counts.get('approved', 0) }} aprovados ·
+        {{ job_counts.get('review', 0) }} para revisão ·
+        {{ job_counts.get('not_found', 0) }} sem resultado ·
+        {{ job_counts.get('error', 0) }} com falha
+      </p>
+    </div>
+    <a href="/admin/capas-automaticas/jobs/{{ job.id }}/relatorio.csv"
+       class="chamfer-sm shrink-0 border border-line/10 px-3 py-2 text-xs text-muted hover:bg-overlay/5">
+      Baixar relatório CSV
+    </a>
+  </header>
+
+  {% if job.status in ['running', 'paused'] %}
+  <div class="flex flex-col gap-3 border-b border-line/5 px-4 py-3">
+    <div class="flex flex-wrap items-center gap-3">
+      <button type="button"
+              data-run-cover-batch
+              data-url="/admin/capas-automaticas/jobs/{{ job.id }}/lote"
+              {% if job.status == 'running' %}data-auto-run="true"{% endif %}
+              class="chamfer-sm inline-flex items-center gap-2 bg-brand px-4 py-2 text-sm font-semibold text-onbrand hover:bg-brand-deep disabled:cursor-not-allowed disabled:opacity-60">
+        <span data-run-cover-spinner class="hidden h-4 w-4 animate-spin rounded-full border-2 border-onbrand/40 border-t-onbrand" aria-hidden="true"></span>
+        <span data-run-cover-label>{% if job.status == 'paused' %}Retomar busca{% else %}Continuar busca{% endif %}</span>
+      </button>
+      <span class="text-xs text-faint">Processa em lotes de até 100 jogos.</span>
+    </div>
+    <p class="text-xs text-muted">
+      A busca roda no servidor e o progresso é salvo a cada lote.
+      Você pode <strong class="font-semibold text-fg">sair desta página</strong> e retomar depois sem perder o que já foi processado.
+    </p>
+  </div>
+  {% endif %}
+
+  {% if job.status == 'preview_complete' %}
+  <div class="flex flex-col gap-3 border-b border-line/5 p-4">
+    {% if job.mode != 'full' %}
+    <div class="flex flex-wrap items-center gap-3">
+      <form id="cover-test-form" method="post" action="/admin/capas-automaticas/jobs/{{ job.id }}/teste"></form>
+      <button type="submit" form="cover-test-form"
+              class="chamfer-sm bg-brand px-4 py-2 text-sm font-semibold text-onbrand hover:bg-brand-deep">
+        Baixar amostra de teste (máx. 30)
+      </button>
+      {% if job.include_existing %}
+      <label class="flex items-center gap-2 text-xs text-muted">
+        <input form="cover-test-form" type="checkbox" name="replace_existing" value="true" class="accent-brand">
+        Autorizar substituição de capas existentes
+      </label>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if job.mode != 'full' %}
+    <form method="post" action="/admin/capas-automaticas/jobs/{{ job.id }}/completo"
+          class="flex flex-wrap items-center gap-3">
+      {% if job.include_existing %}
+      <label class="flex items-center gap-2 text-xs text-muted">
+        <input type="checkbox" name="replace_existing" value="true" class="accent-brand">
+        Autorizar substituição de capas existentes
+      </label>
+      {% endif %}
+      <button type="submit"
+              class="chamfer-sm border border-brand/40 px-4 py-2 text-sm text-fg hover:bg-brand/10"
+              data-confirm="O processamento completo baixará as capas aprovadas e as associará aos jogos.">
+        Aplicar capas aprovadas (lotes de 100)
+      </button>
+    </form>
+    {% endif %}
+
+    {% if job_counts.get('not_found', 0) or job_counts.get('error', 0) %}
+    <form method="post" action="/admin/capas-automaticas/jobs/{{ job.id }}/repetir">
+      <button type="submit" class="chamfer-sm border border-line/10 px-3 py-2 text-xs text-muted hover:bg-overlay/5">
+        Buscar novamente os jogos sem resultado
+      </button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if job_rows %}
+  <div class="space-y-3 p-4">
+    {% for row in job_rows %}
+    {% set item = row.item %}
+    {% set game = row.game %}
+    {% if game %}
+    <article class="chamfer-sm border border-line/10 bg-canvas p-3">
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-start">
+        {% if item.preview_status in ['exact', 'high_confidence', 'approved'] and item.application_status != 'applied' and job.status == 'preview_complete' %}
+        <input form="cover-test-form" type="checkbox" name="item_ids" value="{{ item.id }}"
+               aria-label="Selecionar {{ game.title }} para o teste" class="mt-1 accent-brand">
+        {% endif %}
+        {% if item.selected_grid_thumb %}
+        <img src="/admin/capas-automaticas/imagem?url={{ item.selected_grid_thumb|urlencode }}"
+             alt="Prévia da capa de {{ game.title }}"
+             class="chamfer-sm h-28 w-20 shrink-0 object-cover">
+        {% endif %}
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="break-words text-sm font-semibold text-fg">{{ game.title }}</h3>
+            <span class="chamfer-sm bg-overlay/5 px-2 py-0.5 text-[11px] text-muted">
+              {{ preview_labels.get(item.preview_status, item.preview_status) }}
+            </span>
+            {% if item.application_status != 'not_started' %}
+            <span class="chamfer-sm bg-overlay/5 px-2 py-0.5 text-[11px] text-muted">
+              {{ apply_labels.get(item.application_status, item.application_status) }}
+            </span>
+            {% endif %}
+          </div>
+          <p class="mt-1 break-words text-xs text-muted">
+            Resultado: {{ item.selected_sgdb_title or '—' }}
+            {% if item.confidence is not none %}· confiança {{ (item.confidence * 100)|round|int }}%{% endif %}
+          </p>
+          {% if item.reason %}
+          <p class="mt-1 break-words text-xs text-faint">{{ item.reason }}</p>
+          {% endif %}
+          {% if item.local_cover_url %}
+          <p class="mt-1 break-all text-xs text-success">{{ item.local_cover_url }}</p>
+          {% endif %}
+
+          {% if item.preview_status in ['review', 'exact', 'high_confidence', 'approved'] %}
+          <div class="mt-3 space-y-3">
+            {% for candidate in item.candidates %}
+            {% if item.preview_status == 'review' or candidate.id == item.selected_sgdb_game_id %}
+            <div class="chamfer-sm border border-line/10 p-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="break-words text-xs font-medium text-fg">
+                  {{ candidate.name }} · {{ (candidate.score * 100)|round|int }}%
+                </p>
+                <form method="post"
+                      action="/admin/capas-automaticas/jobs/{{ job.id }}/itens/{{ item.id }}/inspecionar">
+                  <input type="hidden" name="candidate_id" value="{{ candidate.id }}">
+                  <input type="hidden" name="result_page" value="{{ job_page }}">
+                  <button type="submit" {% if not steamgriddb_configured %}disabled{% endif %}
+                          class="chamfer-sm border border-line/10 px-2 py-1 text-[11px] text-muted hover:bg-overlay/5 disabled:opacity-50">
+                    Ver opções de capa
+                  </button>
+                </form>
+              </div>
+              {% if candidate.conflicts %}
+              <p class="mt-1 text-[11px] text-warning">{{ candidate.conflicts|join(', ') }}</p>
+              {% endif %}
+              {% if candidate.grids %}
+              <details class="mt-3 border-t border-line/10 pt-3"
+                       {% if expanded_item_id == item.id and expanded_candidate_id == candidate.id %}open{% endif %}>
+                <summary class="cursor-pointer text-[11px] text-muted hover:text-fg">
+                  Opções de imagens de capa ({{ candidate.grids|length }})
+                </summary>
+                {% set non_standard_grids = candidate.grids|rejectattr('recommended')|list %}
+                {% if non_standard_grids %}
+                <p class="mt-2 text-[11px] text-warning">
+                  {{ non_standard_grids|length }} imagem(ns) fora do padrão vertical 600 × 900.
+                  Podem ser escolhidas, mas a exibição no catálogo pode recortar a imagem.
+                </p>
+                {% endif %}
+                <div class="mt-3 flex flex-wrap gap-3">
+                {% for grid in candidate.grids %}
+                <form method="post"
+                      action="/admin/capas-automaticas/jobs/{{ job.id }}/itens/{{ item.id }}/aprovar"
+                      class="flex w-24 flex-col items-center gap-2">
+                  <input type="hidden" name="candidate_id" value="{{ candidate.id }}">
+                  <input type="hidden" name="grid_id" value="{{ grid.id }}">
+                  <input type="hidden" name="result_page" value="{{ job_page }}">
+                  <img src="/admin/capas-automaticas/imagem?url={{ grid.thumb|urlencode }}"
+                       alt="Capa {{ grid.width }} por {{ grid.height }}"
+                       class="chamfer-sm h-28 w-20 object-cover">
+                  <span class="text-center text-[10px] text-faint">{{ grid.width }} × {{ grid.height }}</span>
+                  {% if not grid.recommended %}
+                  <span class="text-center text-[10px] text-warning">fora do padrão</span>
+                  {% endif %}
+                  {% if candidate.id == item.selected_sgdb_game_id and grid.id == item.selected_grid_id %}
+                  <span class="chamfer-sm bg-brand/15 px-2 py-1 text-center text-[10px] font-semibold text-brandink">
+                    Pré-selecionada
+                  </span>
+                  {% else %}
+                  <button type="submit" class="chamfer-sm w-full bg-brand px-2 py-1 text-[10px] font-semibold text-onbrand">
+                    Usar esta capa
+                  </button>
+                  {% endif %}
+                </form>
+                {% endfor %}
+                </div>
+              </details>
+              {% endif %}
+            </div>
+            {% endif %}
+            {% endfor %}
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </article>
+    {% endif %}
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="p-5 text-sm text-muted">Este processamento ainda não tem resultados.</p>
+  {% endif %}
+
+  {% if job_total_pages > 1 %}
+  <nav class="flex flex-wrap items-center justify-center gap-2 border-t border-line/5 px-4 py-3" aria-label="Páginas do relatório">
+    {% for number in job_page_numbers %}
+      {% if number is none %}
+      <span class="px-1 text-xs text-faint">…</span>
+      {% elif number == job_page %}
+      <span class="chamfer-sm bg-brand px-3 py-1.5 text-xs font-semibold text-onbrand">{{ number }}</span>
+      {% else %}
+      <a href="{{ request.url.include_query_params(result_page=number) }}"
+         class="chamfer-sm border border-line/10 px-3 py-1.5 text-xs text-muted hover:bg-overlay/5">{{ number }}</a>
+      {% endif %}
+    {% endfor %}
+  </nav>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="chamfer border border-line/5 bg-surface">
+  <header class="border-b border-line/5 px-4 py-3">
+    <h2 class="text-sm font-semibold text-fg">Buscar capa de um jogo</h2>
+    <p class="mt-1 text-xs text-faint">A busca individual também não altera o jogo nem baixa a capa.</p>
+  </header>
+  <div class="p-4">
+    <form method="get" action="/admin/capas-automaticas" class="mb-4 flex flex-wrap items-center gap-2">
+      {% if job %}<input type="hidden" name="job_id" value="{{ job.id }}">{% endif %}
+      <input type="search" name="q" value="{{ q }}" placeholder="Filtrar por título..."
+             class="chamfer-sm min-w-0 flex-1 border border-line/10 bg-canvas px-3 py-2 text-sm text-fg placeholder:text-faint focus:border-brand focus:outline-none">
+      <label class="flex items-center gap-2 text-xs text-muted">
+        <input type="checkbox" name="include_existing" value="true" {% if include_existing %}checked{% endif %} class="accent-brand">
+        Mostrar jogos com capa
+      </label>
+      <button type="submit" class="chamfer-sm border border-line/10 px-3 py-2 text-xs text-muted hover:bg-overlay/5">Filtrar</button>
+    </form>
+    {% if catalog_games %}
+    <div class="space-y-2">
+      {% for game in catalog_games %}
+      <div class="chamfer-sm flex flex-col gap-3 border border-line/10 bg-canvas p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="min-w-0">
+          <p class="break-words text-sm font-medium text-fg">{{ game.title }}</p>
+          <p class="break-all text-[11px] text-faint">
+            {% if game.cover_url %}Possui capa: {{ game.cover_url }}{% else %}Sem capa{% endif %}
+          </p>
+        </div>
+        <form method="post" action="/admin/capas-automaticas/preview" class="shrink-0">
+          <input type="hidden" name="game_id" value="{{ game.id }}">
+          {% if game.cover_url %}<input type="hidden" name="include_existing" value="true">{% endif %}
+          <button type="submit" {% if not steamgriddb_configured %}disabled{% endif %}
+                  class="chamfer-sm border border-line/10 px-3 py-2 text-xs text-muted hover:bg-overlay/5 disabled:opacity-50">
+            Buscar capa deste jogo
+          </button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="text-sm text-muted">
+      {% if q %}Nenhum jogo encontrado para “{{ q }}”.{% else %}Não há jogos correspondentes a este filtro.{% endif %}
+    </p>
+    {% endif %}
+    {% if catalog_pages > 1 %}
+    <nav class="mt-4 flex flex-wrap items-center justify-center gap-2" aria-label="Páginas do catálogo">
+      {% for number in catalog_page_numbers %}
+        {% if number is none %}
+        <span class="px-1 text-xs text-faint">…</span>
+        {% elif number == catalog_page %}
+        <span class="chamfer-sm bg-brand px-3 py-1.5 text-xs font-semibold text-onbrand">{{ number }}</span>
+        {% else %}
+        <a href="{{ request.url.include_query_params(catalog_page=number) }}"
+           class="chamfer-sm border border-line/10 px-3 py-1.5 text-xs text-muted hover:bg-overlay/5">{{ number }}</a>
+        {% endif %}
+      {% endfor %}
+    </nav>
+    {% endif %}
+  </div>
+</section>
+
+<script>
+(() => {
+  const STATUS_LABELS = {
+    paused: 'Pausado; pode ser retomado',
+    running: 'Em andamento',
+    completed: 'Concluído'
+  };
+
+  // Processamento em lotes: roda no servidor e o progresso fica salvo, então
+  // atualizamos o contador a cada lote e avisamos que é seguro sair da página.
+  const batchButton = document.querySelector('[data-run-cover-batch]');
+  if (batchButton) {
+    const label = batchButton.querySelector('[data-run-cover-label]');
+    const spinner = batchButton.querySelector('[data-run-cover-spinner]');
+    const progress = document.getElementById('cover-job-progress');
+
+    const setBusy = (busy, text) => {
+      batchButton.disabled = busy;
+      if (spinner) spinner.classList.toggle('hidden', !busy);
+      if (label) label.textContent = text;
+    };
+
+    const run = async () => {
+      setBusy(true, 'Processando…');
+      try {
+        while (true) {
+          const response = await fetch(batchButton.dataset.url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json' }
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.detail || 'Falha ao processar lote.');
+          if (progress) {
+            progress.textContent =
+              `${result.processed} de ${result.total} processados · ` +
+              (STATUS_LABELS[result.status] || 'Prévia pronta para revisão');
+          }
+          if (result.status !== 'running') {
+            window.location.reload();
+            return;
+          }
+          await new Promise((resolve) => window.setTimeout(resolve, 250));
+        }
+      } catch (error) {
+        if (progress) {
+          progress.textContent =
+            error.message || 'Falha de comunicação. O progresso salvo pode ser retomado.';
+        }
+        setBusy(false, 'Retomar busca');
+      }
+    };
+
+    batchButton.addEventListener('click', run);
+    // Um job já em andamento começa sozinho ao abrir a página; pausado só
+    // retoma por clique (evita reprocessar após um travamento).
+    if (batchButton.dataset.autoRun === 'true') run();
+  }
+
+  // Feedback nas ações de formulário: trava o botão e troca o rótulo enquanto
+  // a página está sendo enviada. Fica de fora o que usa confirmação própria
+  // (data-confirm) e os filtros de busca (GET).
+  document.addEventListener('submit', (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.closest('main')) return;
+    if (form.dataset.confirm !== undefined) return;
+    if (form.method && form.method.toLowerCase() === 'get') return;
+    const button = event.submitter || form.querySelector('button[type="submit"]');
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    button.textContent = 'Processando…';
+  });
+})();
+</script>
+{% endblock %}

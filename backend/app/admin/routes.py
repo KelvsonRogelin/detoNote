@@ -1,14 +1,15 @@
 """Backoffice web (Jinja2 + HTMX) para gerenciar catálogo, jogos e guias."""
 
+import csv
+import io
 import re
 import unicodedata
 from datetime import date
 from pathlib import Path
-from urllib.parse import urlencode
-from uuid import uuid4
+from urllib.parse import quote, urlencode
 
-from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -16,10 +17,30 @@ from sqlalchemy.orm import Session
 from app.admin.deps import CurrentAdmin
 from app.admin.session import create_session_cookie
 from app.core.config import BASE_DIR, settings
+from app.core.cover_automation import (
+    CoverAutomationError,
+    approve_manual_candidate,
+    create_preview_job,
+    inspect_candidate_grids,
+    retry_unmatched,
+    run_next_batch,
+    start_full_batch,
+    start_test_batch,
+)
+from app.core.game_covers import (
+    COVER_DIRECTORY as GAME_COVER_DIRECTORY,
+    MAX_COVER_BYTES,
+    GameCoverStore,
+    inspect_game_cover,
+)
+from app.core.notifications import notify
 from app.core.releases import APK_URL_PATH, MAX_APK_BYTES, current_release, publish_release, save_apk
 from app.core.security import verify_password
+from app.core.steamgriddb import SteamGridDBClient, SteamGridDBError
 from app.db.session import get_db
 from app.models import (
+    CoverAutomationItem,
+    CoverAutomationJob,
     Edition,
     Game,
     GameOffer,
@@ -29,6 +50,7 @@ from app.models import (
     GuideSection,
     GuideStatus,
     GuideType,
+    NotificationType,
     Platform,
     SpoilerLevel,
     SupportRequest,
@@ -50,8 +72,7 @@ GENRES_URL = "/admin/generos"
 EDITIONS_URL = "/admin/edicoes"
 SUPPORT_URL = "/admin/suporte"
 APP_URL = "/admin/app"
-MAX_COVER_BYTES = 5 * 1024 * 1024
-COVER_DIRECTORY = Path(BASE_DIR) / "app" / "static" / "img" / "games"
+COVER_DIRECTORY = GAME_COVER_DIRECTORY
 
 # Jogos por pagina na listagem do backoffice.
 GAMES_PAGE_SIZE = 50
@@ -188,22 +209,7 @@ def _save_game_cover(upload: UploadFile | None) -> str | None:
         return None
 
     content = upload.file.read(MAX_COVER_BYTES + 1)
-    if len(content) > MAX_COVER_BYTES:
-        raise ValueError("A imagem deve ter no máximo 5 MB.")
-
-    if content.startswith(b"\xff\xd8\xff"):
-        extension = "jpg"
-    elif content.startswith(b"\x89PNG\r\n\x1a\n"):
-        extension = "png"
-    elif len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP":
-        extension = "webp"
-    else:
-        raise ValueError("Envie uma imagem JPG, PNG ou WebP válida.")
-
-    COVER_DIRECTORY.mkdir(parents=True, exist_ok=True)
-    filename = f"{uuid4().hex}.{extension}"
-    (COVER_DIRECTORY / filename).write_bytes(content)
-    return f"/static/img/games/{filename}"
+    return GameCoverStore(COVER_DIRECTORY).save(content).url
 
 
 def _remove_game_cover(
@@ -515,6 +521,418 @@ def games_page(
             "total_pages": total_pages,
             "page_numbers": _page_numbers(current_page, total_pages),
         },
+    )
+
+
+# ---------------------------------------------------------------------------
+# Capas automaticas
+# ---------------------------------------------------------------------------
+
+
+@router.get("/capas-automaticas", response_class=HTMLResponse)
+def automatic_covers_page(
+    request: Request,
+    admin: CurrentAdmin,
+    job_id: int | None = None,
+    q: str = "",
+    catalog_page: int = 1,
+    result_page: int = 1,
+    expanded_item_id: int | None = None,
+    expanded_candidate_id: int | None = None,
+    include_existing: bool = False,
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    if job_id is None:
+        job = db.scalar(
+            select(CoverAutomationJob).order_by(CoverAutomationJob.id.desc()).limit(1)
+        )
+    else:
+        job = db.get(CoverAutomationJob, job_id)
+
+    with_covers = db.scalar(
+        select(func.count())
+        .select_from(Game)
+        .where(Game.cover_url.is_not(None), Game.cover_url != "")
+    ) or 0
+    without_covers = db.scalar(
+        select(func.count())
+        .select_from(Game)
+        .where((Game.cover_url.is_(None)) | (Game.cover_url == ""))
+    ) or 0
+
+    term = _clean(q)
+    catalog_stmt = select(Game)
+    if not include_existing:
+        catalog_stmt = catalog_stmt.where(
+            (Game.cover_url.is_(None)) | (Game.cover_url == "")
+        )
+    if term:
+        catalog_stmt = catalog_stmt.where(func.lower(Game.title).like(f"%{term.lower()}%"))
+    catalog_total = db.scalar(
+        select(func.count()).select_from(catalog_stmt.subquery())
+    ) or 0
+    catalog_pages = max(1, -(-catalog_total // 20))
+    catalog_page = min(max(catalog_page, 1), catalog_pages)
+    catalog_games = list(
+        db.scalars(
+            catalog_stmt.order_by(Game.title, Game.id)
+            .offset((catalog_page - 1) * 20)
+            .limit(20)
+        ).all()
+    )
+
+    job_rows: list[dict[str, object]] = []
+    job_page_numbers: list[int | None] = []
+    job_total_pages = 1
+    job_page = max(result_page, 1)
+    job_counts: dict[str, int] = {}
+    if job is not None:
+        item_count = db.scalar(
+            select(func.count())
+            .select_from(CoverAutomationItem)
+            .where(CoverAutomationItem.job_id == job.id)
+        ) or 0
+        job_total_pages = max(1, -(-item_count // 50))
+        job_page = min(job_page, job_total_pages)
+        job_page_numbers = _page_numbers(job_page, job_total_pages)
+        items = list(
+            db.scalars(
+                select(CoverAutomationItem)
+                .where(CoverAutomationItem.job_id == job.id)
+                .order_by(CoverAutomationItem.id)
+                .offset((job_page - 1) * 50)
+                .limit(50)
+            ).all()
+        )
+        for item in items:
+            game = db.get(Game, item.game_id)
+            job_rows.append({"item": item, "game": game})
+
+        job_counts = dict(
+            db.execute(
+                select(CoverAutomationItem.preview_status, func.count())
+                .where(CoverAutomationItem.job_id == job.id)
+                .group_by(CoverAutomationItem.preview_status)
+            ).all()
+        )
+
+    return templates.TemplateResponse(
+        request,
+        "admin/automatic_covers.html",
+        {
+            "admin": admin,
+            "active": "covers",
+            "job": job,
+            "job_rows": job_rows,
+            "job_counts": job_counts,
+            "job_page": job_page,
+            "job_total_pages": job_total_pages,
+            "job_page_numbers": job_page_numbers,
+            "expanded_item_id": expanded_item_id,
+            "expanded_candidate_id": expanded_candidate_id,
+            "catalog_games": catalog_games,
+            "catalog_total": catalog_total,
+            "catalog_page": catalog_page,
+            "catalog_pages": catalog_pages,
+            "catalog_page_numbers": _page_numbers(catalog_page, catalog_pages),
+            "with_covers": with_covers,
+            "without_covers": without_covers,
+            "q": term or "",
+            "include_existing": include_existing,
+            "steamgriddb_configured": bool(settings.steamgriddb_api_key),
+        },
+    )
+
+
+@router.post("/capas-automaticas/preview")
+def automatic_covers_start_preview(
+    admin: CurrentAdmin,
+    game_id: int | None = Form(None),
+    include_existing: bool = Form(False),
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    if not settings.steamgriddb_api_key:
+        return _redirect(
+            "/admin/capas-automaticas",
+            flash="Configure STEAMGRIDDB_API_KEY no ambiente do servidor antes de iniciar.",
+            level="error",
+        )
+    try:
+        job = create_preview_job(
+            db,
+            admin_id=admin.id,
+            game_id=game_id,
+            include_existing=include_existing,
+        )
+        db.commit()
+    except CoverAutomationError as error:
+        db.rollback()
+        return _redirect("/admin/capas-automaticas", flash=str(error), level="error")
+    return _redirect(
+        f"/admin/capas-automaticas?job_id={job.id}",
+        flash=f"Prévia criada para {job.total} jogo(s). Nenhuma capa foi baixada.",
+    )
+
+
+@router.post("/capas-automaticas/jobs/{job_id}/lote")
+def automatic_covers_run_batch(
+    job_id: int,
+    admin: CurrentAdmin,
+    db: Session = Depends(get_db),
+) -> JSONResponse:
+    try:
+        progress = run_next_batch(
+            db,
+            job_id,
+            api_key=settings.steamgriddb_api_key,
+            cover_directory=COVER_DIRECTORY,
+        )
+        db.commit()
+    except CoverAutomationError as error:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    return JSONResponse(progress)
+
+
+@router.post("/capas-automaticas/jobs/{job_id}/teste")
+def automatic_covers_start_test(
+    job_id: int,
+    admin: CurrentAdmin,
+    item_ids: list[int] = Form(default=[]),
+    replace_existing: bool = Form(False),
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    try:
+        job = start_test_batch(
+            db,
+            job_id,
+            item_ids,
+            replace_existing=replace_existing,
+        )
+        db.commit()
+    except CoverAutomationError as error:
+        db.rollback()
+        return _redirect(
+            f"/admin/capas-automaticas?job_id={job_id}",
+            flash=str(error),
+            level="error",
+        )
+    return _redirect(
+        f"/admin/capas-automaticas?job_id={job.id}",
+        flash=f"Teste iniciado para {job.total} jogo(s).",
+    )
+
+
+@router.post("/capas-automaticas/jobs/{job_id}/completo")
+def automatic_covers_start_full(
+    job_id: int,
+    admin: CurrentAdmin,
+    replace_existing: bool = Form(False),
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    try:
+        job = start_full_batch(db, job_id, replace_existing=replace_existing)
+        db.commit()
+    except CoverAutomationError as error:
+        db.rollback()
+        return _redirect(
+            f"/admin/capas-automaticas?job_id={job_id}",
+            flash=str(error),
+            level="error",
+        )
+    return _redirect(
+        f"/admin/capas-automaticas?job_id={job.id}",
+        flash=f"Processamento completo iniciado para {job.total} jogo(s).",
+    )
+
+
+@router.post("/capas-automaticas/jobs/{job_id}/repetir")
+def automatic_covers_retry_unmatched(
+    job_id: int,
+    admin: CurrentAdmin,
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    try:
+        job = retry_unmatched(db, job_id)
+        db.commit()
+    except CoverAutomationError as error:
+        db.rollback()
+        return _redirect(
+            f"/admin/capas-automaticas?job_id={job_id}",
+            flash=str(error),
+            level="error",
+        )
+    return _redirect(
+        f"/admin/capas-automaticas?job_id={job.id}",
+        flash=f"Nova busca iniciada para {job.total} jogo(s) sem resultado.",
+    )
+
+
+@router.post("/capas-automaticas/jobs/{job_id}/itens/{item_id}/inspecionar")
+def automatic_covers_inspect_candidate(
+    job_id: int,
+    item_id: int,
+    admin: CurrentAdmin,
+    candidate_id: int = Form(...),
+    result_page: int = Form(1),
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    return_url = (
+        f"/admin/capas-automaticas?job_id={job_id}"
+        f"&result_page={max(result_page, 1)}"
+        f"&expanded_item_id={item_id}&expanded_candidate_id={candidate_id}"
+    )
+    item = db.scalar(
+        select(CoverAutomationItem).where(
+            CoverAutomationItem.id == item_id,
+            CoverAutomationItem.job_id == job_id,
+        )
+    )
+    if item is None or item.preview_status not in {
+        "review",
+        "exact",
+        "high_confidence",
+        "approved",
+    }:
+        return _redirect(
+            return_url,
+            flash="Resultado de revisão não encontrado.",
+            level="error",
+        )
+    try:
+        with SteamGridDBClient(settings.steamgriddb_api_key) as client:
+            options = inspect_candidate_grids(item, candidate_id, client)
+        db.commit()
+    except (CoverAutomationError, SteamGridDBError) as error:
+        db.rollback()
+        return _redirect(
+            return_url,
+            flash=str(error),
+            level="error",
+        )
+    return _redirect(
+        return_url,
+        flash=(
+            f"{len(options)} imagem(ns) de capa carregada(s) para revisão."
+            if options
+            else "Nenhuma imagem de capa foi encontrada para esse candidato. Tente outro."
+        ),
+        level="success" if options else "warning",
+    )
+
+
+@router.post("/capas-automaticas/jobs/{job_id}/itens/{item_id}/aprovar")
+def automatic_covers_approve_candidate(
+    job_id: int,
+    item_id: int,
+    admin: CurrentAdmin,
+    candidate_id: int = Form(...),
+    grid_id: int = Form(...),
+    result_page: int = Form(1),
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    return_url = (
+        f"/admin/capas-automaticas?job_id={job_id}"
+        f"&result_page={max(result_page, 1)}"
+    )
+    item = db.scalar(
+        select(CoverAutomationItem).where(
+            CoverAutomationItem.id == item_id,
+            CoverAutomationItem.job_id == job_id,
+        )
+    )
+    if item is None or item.preview_status not in {
+        "review",
+        "exact",
+        "high_confidence",
+        "approved",
+    }:
+        return _redirect(
+            return_url,
+            flash="Resultado de revisão não encontrado.",
+            level="error",
+        )
+    try:
+        approve_manual_candidate(item, candidate_id=candidate_id, grid_id=grid_id)
+        db.commit()
+    except CoverAutomationError as error:
+        db.rollback()
+        return _redirect(
+            return_url,
+            flash=str(error),
+            level="error",
+        )
+    return _redirect(
+        return_url,
+        flash="Correspondência aprovada manualmente.",
+    )
+
+
+@router.get("/capas-automaticas/imagem")
+def automatic_covers_image_preview(
+    url: str,
+    admin: CurrentAdmin,
+) -> Response:
+    try:
+        with SteamGridDBClient(settings.steamgriddb_api_key) as client:
+            content = client.download_image(url)
+        extension, _, _ = inspect_game_cover(content)
+    except (SteamGridDBError, ValueError) as error:
+        raise HTTPException(status_code=404, detail="Prévia de imagem indisponível.") from error
+    media_type = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}[extension]
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={"Cache-Control": "private, max-age=300"},
+    )
+
+
+@router.get("/capas-automaticas/jobs/{job_id}/relatorio.csv")
+def automatic_covers_report(
+    job_id: int,
+    admin: CurrentAdmin,
+    db: Session = Depends(get_db),
+) -> Response:
+    job = db.get(CoverAutomationJob, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Processamento não encontrado.")
+
+    def safe_cell(value: object) -> str:
+        text = str(value or "")
+        return f"'{text}" if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text
+
+    output = io.StringIO(newline="")
+    writer = csv.writer(output, lineterminator="\r\n")
+    writer.writerow(
+        ["título", "plataforma", "capa encontrada", "caminho local", "status da correspondência", "motivo"]
+    )
+    items = db.scalars(
+        select(CoverAutomationItem)
+        .where(CoverAutomationItem.job_id == job.id)
+        .order_by(CoverAutomationItem.id)
+    ).all()
+    for item in items:
+        game = db.get(Game, item.game_id)
+        if game is None:
+            continue
+        platforms = "; ".join(
+            sorted({link.platform.name for link in game.platforms}, key=str.casefold)
+        )
+        writer.writerow(
+            [
+                safe_cell(game.title),
+                safe_cell(platforms),
+                safe_cell(item.selected_sgdb_title),
+                safe_cell(item.local_cover_url),
+                safe_cell(item.match_status or item.preview_status),
+                safe_cell(item.reason),
+            ]
+        )
+    filename = f"capas-automaticas-{job.id}.csv"
+    return Response(
+        content="\ufeff" + output.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
@@ -1433,9 +1851,23 @@ def support_update(
     if item is None:
         return _redirect(SUPPORT_URL, flash="Chamado não encontrado.", level="error")
     try:
-        item.status = SupportRequestStatus(status)
+        new_status = SupportRequestStatus(status)
     except ValueError:
         return _redirect(f"{SUPPORT_URL}/{request_id}", flash="Status inválido.", level="error")
+    was_resolved = item.status is SupportRequestStatus.RESOLVED
+    item.status = new_status
     item.admin_note = _clean(admin_note)
+    # Avisa o jogador no sino apenas na primeira vez que o chamado e resolvido.
+    if new_status is SupportRequestStatus.RESOLVED and not was_resolved:
+        notify(
+            db,
+            item.user_id,
+            kind=NotificationType.SUPPORT_RESOLVED,
+            title="Seu chamado foi resolvido",
+            body=f"O chamado \"{item.subject}\" foi resolvido pela equipe.",
+            url="/suporte",
+            reference_id=item.id,
+            dedupe=True,
+        )
     db.commit()
     return _redirect(f"{SUPPORT_URL}/{request_id}", flash="Chamado atualizado.")

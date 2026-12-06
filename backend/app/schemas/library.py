@@ -58,3 +58,36 @@ class LibraryEntryRead(BaseModel):
     @property
     def priority_label(self) -> str | None:
         return self.priority.label if self.priority else None
+
+
+class FriendLibraryEntryRead(BaseModel):
+    """Item da biblioteca de um amigo.
+
+    Mesma visao de `LibraryEntryRead`, mas sem a nota privada: ao visitar a
+    biblioteca de um amigo o jogador ve status e progresso, nunca as anotacoes.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    game: GameRead
+    status: GameStatus
+    platform: PlatformRead | None = None
+    priority: Priority | None = None
+    progress: int
+    platinum_achieved: bool
+    purchased: bool
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+    @computed_field
+    @property
+    def status_label(self) -> str:
+        return self.status.label
+
+    @computed_field
+    @property
+    def priority_label(self) -> str | None:
+        return self.priority.label if self.priority else None

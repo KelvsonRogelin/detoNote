@@ -6,22 +6,32 @@ conheçam todas as tabelas registradas no metadata.
 
 from app.db.base import Base
 from app.models.catalog import Edition, Game, GameOffer, GamePlatform, Genre, Platform
-from app.models.challenge import Challenge, PlayCheckin
+from app.models.challenge import Challenge, ChallengeGame, ChallengeShare, PlayCheckin
+from app.models.cover_automation import (
+    CoverAutomationItem,
+    CoverAutomationJob,
+    CoverAutomationLock,
+)
 from app.models.enums import (
     MVP_GAME_STATUSES,
+    ChallengeShareStatus,
     ChallengeStatus,
     ChallengeUnit,
+    FriendshipStatus,
     GameStatus,
     GuideStatus,
     GuideType,
+    NotificationType,
     Priority,
     ReviewVisibility,
     SpoilerLevel,
     SupportRequestStatus,
     SupportRequestType,
 )
+from app.models.friendship import Friendship
 from app.models.guide import Guide, GuideProgress, GuideSection
 from app.models.library import PRIORITY_ORDER, UserGame
+from app.models.notification import Notification
 from app.models.password_reset import PasswordResetToken
 from app.models.release import AppRelease
 from app.models.review import SCORE_MAX, SCORE_MIN, Review
@@ -32,9 +42,17 @@ __all__ = [
     "AppRelease",
     "Base",
     "Challenge",
+    "ChallengeGame",
+    "ChallengeShare",
+    "ChallengeShareStatus",
     "ChallengeStatus",
     "ChallengeUnit",
+    "CoverAutomationItem",
+    "CoverAutomationJob",
+    "CoverAutomationLock",
     "Edition",
+    "Friendship",
+    "FriendshipStatus",
     "Game",
     "GameOffer",
     "GamePlatform",
@@ -46,6 +64,8 @@ __all__ = [
     "GuideStatus",
     "GuideType",
     "MVP_GAME_STATUSES",
+    "Notification",
+    "NotificationType",
     "PRIORITY_ORDER",
     "Platform",
     "PasswordResetToken",

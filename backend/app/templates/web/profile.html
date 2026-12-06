@@ -16,6 +16,9 @@
       </span>
       <div class="min-w-0">
         <p class="truncate text-lg font-semibold text-fg">{{ player.name }}</p>
+        {% if player.username %}
+        <p class="truncate text-sm text-brandink">@{{ player.username }}</p>
+        {% endif %}
         <p class="truncate text-sm text-muted">{{ player.email }}</p>
       </div>
     </div>

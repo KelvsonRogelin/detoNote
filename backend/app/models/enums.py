@@ -164,6 +164,64 @@ class ChallengeUnit(str, Enum):
         return _CHALLENGE_UNIT_SINGULAR[self]
 
 
+class ChallengeShareStatus(str, Enum):
+    """Situacao de um convite para um desafio compartilhado.
+
+    O desafio continua do dono; cada convite (`ChallengeShare`) e ``PENDING``
+    ate o amigo aceitar (``ACCEPTED``) ou recusar (``DECLINED``). Aceito, o
+    amigo passa a acompanhar o desafio com o proprio progresso.
+    """
+
+    PENDING = "pending"
+    ACCEPTED = "accepted"
+    DECLINED = "declined"
+
+    @property
+    def label(self) -> str:
+        return _CHALLENGE_SHARE_STATUS_LABELS[self]
+
+
+# ---------------------------------------------------------------------------
+# Amizade
+# ---------------------------------------------------------------------------
+
+
+class FriendshipStatus(str, Enum):
+    """Situacao de um pedido de amizade.
+
+    Um pedido nasce ``PENDING`` e so vira ``ACCEPTED`` com a resposta do
+    destinatario; ``REJECTED`` encerra o pedido sem criar amizade.
+    """
+
+    PENDING = "pending"
+    ACCEPTED = "accepted"
+    REJECTED = "rejected"
+
+    @property
+    def label(self) -> str:
+        return _FRIENDSHIP_STATUS_LABELS[self]
+
+
+# ---------------------------------------------------------------------------
+# Notificacoes (sino no portal e no app)
+# ---------------------------------------------------------------------------
+
+
+class NotificationType(str, Enum):
+    """Motivo de uma notificacao exibida no sino."""
+
+    FRIEND_REQUEST = "friend_request"
+    FRIEND_ACCEPTED = "friend_accepted"
+    CHALLENGE_INVITE = "challenge_invite"
+    CHALLENGE_ACCEPTED = "challenge_accepted"
+    SUPPORT_RESOLVED = "support_resolved"
+    WISHLIST_RELEASED = "wishlist_released"
+
+    @property
+    def label(self) -> str:
+        return _NOTIFICATION_TYPE_LABELS[self]
+
+
 # ---------------------------------------------------------------------------
 # Rotulos em portugues (usados pela API, templates e app)
 # ---------------------------------------------------------------------------
@@ -244,6 +302,27 @@ _CHALLENGE_UNIT_SINGULAR = {
     ChallengeUnit.WEEKS: "semana",
     ChallengeUnit.MONTHS: "mês",
     ChallengeUnit.YEARS: "ano",
+}
+
+_CHALLENGE_SHARE_STATUS_LABELS = {
+    ChallengeShareStatus.PENDING: "Convite pendente",
+    ChallengeShareStatus.ACCEPTED: "Participando",
+    ChallengeShareStatus.DECLINED: "Recusado",
+}
+
+_FRIENDSHIP_STATUS_LABELS = {
+    FriendshipStatus.PENDING: "Pendente",
+    FriendshipStatus.ACCEPTED: "Aceito",
+    FriendshipStatus.REJECTED: "Recusado",
+}
+
+_NOTIFICATION_TYPE_LABELS = {
+    NotificationType.FRIEND_REQUEST: "Pedido de amizade",
+    NotificationType.FRIEND_ACCEPTED: "Amizade aceita",
+    NotificationType.CHALLENGE_INVITE: "Convite de desafio",
+    NotificationType.CHALLENGE_ACCEPTED: "Desafio aceito",
+    NotificationType.SUPPORT_RESOLVED: "Chamado resolvido",
+    NotificationType.WISHLIST_RELEASED: "Jogo lançado",
 }
 
 # Status disponiveis no MVP (os demais ficam no modelo, fora da interface por ora).

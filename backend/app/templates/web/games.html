@@ -18,7 +18,7 @@
   {# Filtros: HTMX troca apenas a grade de resultados abaixo.
      No celular os filtros ficam sob o botão "Filtros"; no desktop abrem em linha. #}
   <form id="catalog-filters"
-        class="mt-8 grid gap-3 sm:grid-cols-[1fr_auto_auto_auto_auto]"
+        class="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_auto_auto_auto]"
         hx-get="/jogos"
         hx-target="#game-grid"
         hx-swap="outerHTML"
@@ -42,7 +42,7 @@
 
     <div id="catalog-filters-panel" class="hidden space-y-3 sm:contents">
       <select name="platform_id"
-              class="chamfer-sm border border-line/10 bg-surface px-3 py-2.5 text-sm text-fg focus:border-brand focus:outline-none">
+              class="chamfer-sm w-full min-w-0 border border-line/10 bg-surface px-3 py-2.5 text-sm text-fg focus:border-brand focus:outline-none">
         <option value="">Todas as plataformas</option>
         {% for platform in platforms %}
         <option value="{{ platform.id }}" {% if selected_platform == platform.id %}selected{% endif %}>{{ platform.name }}</option>
@@ -50,7 +50,7 @@
       </select>
 
       <select name="genre"
-              class="chamfer-sm border border-line/10 bg-surface px-3 py-2.5 text-sm text-fg focus:border-brand focus:outline-none">
+              class="chamfer-sm w-full min-w-0 border border-line/10 bg-surface px-3 py-2.5 text-sm text-fg focus:border-brand focus:outline-none">
         <option value="">Todos os gêneros</option>
         {% for item in genres %}
         <option value="{{ item }}" {% if selected_genre == item %}selected{% endif %}>{{ item|genre_label }}</option>

@@ -31,11 +31,17 @@ from app.core.challenges import (
     checkin_stats,
     compute_end_date,
     default_title,
+    participant_progress,
+    progress_for,
     register_checkin,
     sync_challenges,
     today,
 )
 from app.core.config import BASE_DIR, settings
+from app.core import challenge_shares as challenge_shares_core
+from app.core import friends as friends_core
+from app.core import notifications as notifications_core
+from app.core import usernames
 from app.core.library import status_after_purchase
 from app.core.markdown import render_markdown
 from app.core.password_reset import (
@@ -52,13 +58,19 @@ from app.db.session import get_db
 from app.models import (
     PRIORITY_ORDER,
     Challenge,
+    ChallengeGame,
+    ChallengeShare,
     ChallengeStatus,
     ChallengeUnit,
+    Friendship,
+    FriendshipStatus,
     Game,
     GamePlatform,
     GameStatus,
     Guide,
     GuideStatus,
+    Notification,
+    NotificationType,
     Platform,
     Priority,
     SupportRequest,
@@ -67,7 +79,13 @@ from app.models import (
     User,
     UserGame,
 )
-from app.schemas import ChallengeCreate, ChallengeRead, PasswordResetRequest, UserCreate
+from app.schemas import (
+    ChallengeCreate,
+    ChallengeInviteRead,
+    ChallengeRead,
+    PasswordResetRequest,
+    UserCreate,
+)
 from app.web.deps import CurrentPlayer, OptionalPlayer
 from app.web.session import create_player_cookie
 
@@ -82,7 +100,7 @@ router = APIRouter(include_in_schema=False)
 # "Baixar o app" fica de fora porque ja existe o botao de destaque no header.
 WEB_NAV: tuple[tuple[str, str], ...] = (
     ("Início", "/"),
-    ("Jogos", "/jogos"),
+    ("Catálogo", "/jogos"),
     ("Detonados", "/guias"),
     ("Doações", "/doacoes"),
 )
@@ -91,6 +109,7 @@ WEB_NAV: tuple[tuple[str, str], ...] = (
 PLAYER_NAV: tuple[tuple[str, str], ...] = (
     ("Biblioteca", "/minha-biblioteca"),
     ("Desafios", "/desafios"),
+    ("Amigos", "/amigos"),
     ("Suporte", "/suporte"),
 )
 
@@ -110,8 +129,10 @@ Disallow: /api/
 Disallow: /minha-biblioteca
 Disallow: /perfil
 Disallow: /desafios
+Disallow: /amigos
 Disallow: /suporte
 Disallow: /bem-vindo
+Disallow: /escolher-username
 
 Sitemap: https://detonote.com.br/sitemap.xml
 """
@@ -123,8 +144,10 @@ NOINDEX_PATHS = (
     "/minha-biblioteca",
     "/perfil",
     "/desafios",
+    "/amigos",
     "/suporte",
     "/bem-vindo",
+    "/escolher-username",
 )
 
 LOGIN_URL = "/entrar"
@@ -132,9 +155,11 @@ REGISTER_URL = "/criar-conta"
 CATALOG_URL = "/jogos"
 LIBRARY_URL = "/minha-biblioteca"
 CHALLENGE_URL = "/desafios"
+FRIENDS_URL = "/amigos"
 SUPPORT_URL = "/suporte"
 DONATION_URL = "/doacoes"
 ONBOARDING_URL = "/bem-vindo"
+USERNAME_URL = "/escolher-username"
 PLAYER_COOKIE_MAX_AGE = 60 * 60 * 24 * 30  # 30 dias
 
 STEPS = (
@@ -399,12 +424,15 @@ def _set_player_cookie(response: RedirectResponse, user_id: int) -> None:
 def _player_redirect(user: User, next: str) -> RedirectResponse:
     """Redireciona o jogador recem logado para o destino pedido.
 
-    No primeiro acesso (onboarding ainda nao visto) manda para o tutorial,
-    guardando o destino original para retomar depois de concluir ou pular.
+    No primeiro acesso (onboarding ainda nao visto) manda para o tutorial.
+    Contas antigas sem username vao para a tela que pede o username. Em ambos
+    os casos o destino original vai em ``next`` para retomar depois.
     """
     target = _safe_next(next)
     if user.onboarding_seen_at is None:
         target = f"{ONBOARDING_URL}?next={quote(target)}"
+    elif user.username is None:
+        target = f"{USERNAME_URL}?next={quote(target)}"
     response = RedirectResponse(url=target, status_code=303)
     _set_player_cookie(response, user.id)
     return response
@@ -1016,16 +1044,17 @@ def register_form(request: Request, player: OptionalPlayer, next: str = "") -> H
 def register_submit(
     request: Request,
     name: str = Form(...),
+    username: str = Form(...),
     email: str = Form(...),
     password: str = Form(...),
     next: str = Form(""),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     email = email.strip().lower()
-    form = {"name": name, "email": email, "next": next}
+    form = {"name": name, "username": username, "email": email, "next": next}
 
     try:
-        data = UserCreate(name=name, email=email, password=password)
+        data = UserCreate(name=name, username=username, email=email, password=password)
     except ValidationError:
         return templates.TemplateResponse(
             request,
@@ -1033,7 +1062,10 @@ def register_submit(
             _context(
                 request,
                 active="/criar-conta",
-                error="Confira os dados: nome (2+), e-mail válido e senha com 8+ caracteres.",
+                error=(
+                    "Confira os dados: nome (2+), username válido, e-mail válido "
+                    "e senha com 8+ caracteres."
+                ),
                 **form,
             ),
             status_code=400,
@@ -1052,7 +1084,25 @@ def register_submit(
             status_code=409,
         )
 
-    user = User(name=data.name.strip(), email=data.email, password_hash=hash_password(data.password))
+    if usernames.is_taken(db, data.username):
+        return templates.TemplateResponse(
+            request,
+            "web/register.html",
+            _context(
+                request,
+                active="/criar-conta",
+                error="Este username já está em uso. Escolha outro.",
+                **form,
+            ),
+            status_code=409,
+        )
+
+    user = User(
+        name=data.name.strip(),
+        username=data.username,
+        email=data.email,
+        password_hash=hash_password(data.password),
+    )
     db.add(user)
     db.commit()
     db.refresh(user)
@@ -1065,6 +1115,100 @@ def logout() -> RedirectResponse:
     response = RedirectResponse(url="/", status_code=303)
     response.delete_cookie(settings.player_session_cookie_name)
     return response
+
+
+# ---------------------------------------------------------------------------
+# Escolha do username: etapa obrigatoria para contas antigas (sem username)
+# ---------------------------------------------------------------------------
+
+
+def _render_choose_username(
+    request: Request,
+    player: User,
+    *,
+    next: str = "",
+    error: str | None = None,
+    username: str = "",
+    status_code: int = 200,
+) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request,
+        "web/choose_username.html",
+        _context(
+            request,
+            active="/perfil",
+            player=player,
+            next=_safe_next(next),
+            error=error,
+            username=username,
+        ),
+        status_code=status_code,
+    )
+
+
+@router.get("/escolher-username", response_class=HTMLResponse)
+def choose_username_form(
+    request: Request, player: CurrentPlayer, next: str = ""
+) -> HTMLResponse:
+    """Pagina bloqueante exibida no login enquanto o jogador nao tem username."""
+    if player.username is not None:
+        return RedirectResponse(url=_safe_next(next), status_code=303)
+    return _render_choose_username(request, player, next=next)
+
+
+@router.post("/escolher-username/definir", response_class=HTMLResponse)
+def choose_username_submit(
+    request: Request,
+    player: CurrentPlayer,
+    username: str = Form(...),
+    next: str = Form(""),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Valida o username escolhido; em caso de conflito devolve o aviso na tela."""
+    try:
+        chosen = usernames.validate_available(db, username, exclude_user_id=player.id)
+    except usernames.UsernameError as problem:
+        return _render_choose_username(
+            request,
+            player,
+            next=next,
+            error=problem.message,
+            username=username,
+            status_code=problem.status_code,
+        )
+
+    player.username = chosen
+    db.commit()
+    return _player_redirect(player, next)
+
+
+@router.get("/escolher-username/disponivel", response_class=HTMLResponse)
+def username_availability(
+    request: Request, username: str = "", db: Session = Depends(get_db)
+) -> HTMLResponse:
+    """Fragmento HTMX de feedback em tempo real (usado no cadastro e na escolha)."""
+    value = username.strip()
+    if not value:
+        return templates.TemplateResponse(
+            request, "web/_username_status.html", {"status": "empty"}
+        )
+    try:
+        usernames.validate_format(value)
+    except usernames.UsernameError as problem:
+        return templates.TemplateResponse(
+            request,
+            "web/_username_status.html",
+            {"status": "error", "message": problem.message},
+        )
+    if usernames.is_taken(db, value):
+        return templates.TemplateResponse(
+            request,
+            "web/_username_status.html",
+            {"status": "taken", "message": "Este username já está em uso. Escolha outro."},
+        )
+    return templates.TemplateResponse(
+        request, "web/_username_status.html", {"status": "ok", "username": value}
+    )
 
 
 def _profile_counts(db: Session, player: User) -> dict[str, int]:
@@ -1574,29 +1718,51 @@ def _get_challenge(db: Session, user_id: int, challenge_id: int) -> Challenge | 
     )
 
 
+def _challenge_cards(
+    db: Session, challenges: list[Challenge], *, viewer_id: int
+) -> list[ChallengeRead]:
+    """Cards com o progresso do jogador e o placar dos participantes."""
+    reference = today()
+    sync_challenges(db, challenges, reference=reference)
+    return [
+        ChallengeRead.build(
+            challenge,
+            progress=progress_for(db, challenge, viewer_id, reference=reference),
+            reference=reference,
+            viewer_id=viewer_id,
+            participants=participant_progress(db, challenge, reference=reference),
+        )
+        for challenge in challenges
+    ]
+
+
 @router.get("/desafios", response_class=HTMLResponse)
 def player_challenges(
     request: Request,
     player: CurrentPlayer,
     erro: str = "",
+    msg: str = "",
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Pagina de desafios: progresso derivado da biblioteca + check-in do dia."""
-    challenges = list(
-        db.scalars(
-            select(Challenge)
-            .where(Challenge.user_id == player.id)
-            .order_by(Challenge.created_at.desc(), Challenge.id.desc())
-        ).all()
-    )
-    reference = today()
-    counts = sync_challenges(db, challenges, reference=reference)
-    cards = [
-        ChallengeRead.build(challenge, completed_count=counts[challenge.id], reference=reference)
-        for challenge in challenges
+    challenges = challenge_shares_core.visible_challenges(db, player.id)
+    cards = _challenge_cards(db, challenges, viewer_id=player.id)
+    invites = [
+        ChallengeInviteRead.build(share)
+        for share in challenge_shares_core.pending_invites(db, player.id)
     ]
     active_count = sum(1 for card in cards if card.status is ChallengeStatus.ACTIVE)
-    today_count = sum(1 for card in cards if card.status is ChallengeStatus.COMPLETED)
+    completed_count = sum(1 for card in cards if card.status is ChallengeStatus.COMPLETED)
+
+    # Jogos da biblioteca do jogador, para fixar nos desafios.
+    library_games = list(
+        db.scalars(
+            select(Game)
+            .join(UserGame, UserGame.game_id == Game.id)
+            .where(UserGame.user_id == player.id)
+            .order_by(Game.title)
+        ).all()
+    )
 
     return templates.TemplateResponse(
         request,
@@ -1606,11 +1772,15 @@ def player_challenges(
             active=CHALLENGE_URL,
             player=player,
             challenges=cards,
+            invites=invites,
+            friends=friends_core.list_friends(db, player.id),
+            library_games=library_games,
             active_count=active_count,
-            completed_count=today_count,
+            completed_count=completed_count,
             checkin=checkin_stats(db, player.id),
             units=list(ChallengeUnit),
             error=erro,
+            error_msg=msg,
         ),
     )
 
@@ -1622,6 +1792,7 @@ def challenge_create(
     duration_value: str = Form(""),
     duration_unit: str = Form(ChallengeUnit.MONTHS.value),
     title: str = Form(""),
+    game_ids: list[str] = Form(default=[]),
     db: Session = Depends(get_db),
 ) -> RedirectResponse:
     """Cria um desafio. O periodo comeca hoje e usa a unidade escolhida."""
@@ -1640,18 +1811,40 @@ def challenge_create(
     except ValidationError:
         return RedirectResponse(url=f"{CHALLENGE_URL}?erro=dados", status_code=303)
 
-    start = today()
-    db.add(
-        Challenge(
-            user_id=player.id,
-            title=payload.title
-            or default_title(payload.target_count, payload.duration_value, payload.duration_unit),
-            target_count=payload.target_count,
-            start_date=start,
-            end_date=compute_end_date(start, payload.duration_value, payload.duration_unit),
-            status=ChallengeStatus.ACTIVE,
+    # Jogos fixados: sem repeticao, no maximo a meta, e so da biblioteca.
+    pinned: list[int] = []
+    for raw in game_ids:
+        game_id = _as_int(raw)
+        if game_id and game_id not in pinned:
+            pinned.append(game_id)
+    owned = (
+        set(
+            db.scalars(
+                select(UserGame.game_id).where(
+                    UserGame.user_id == player.id, UserGame.game_id.in_(pinned)
+                )
+            ).all()
         )
+        if pinned
+        else set()
     )
+    if len(pinned) > payload.target_count or any(g not in owned for g in pinned):
+        return RedirectResponse(url=f"{CHALLENGE_URL}?erro=jogos", status_code=303)
+
+    start = today()
+    challenge = Challenge(
+        user_id=player.id,
+        title=payload.title
+        or default_title(payload.target_count, payload.duration_value, payload.duration_unit),
+        target_count=payload.target_count,
+        start_date=start,
+        end_date=compute_end_date(start, payload.duration_value, payload.duration_unit),
+        status=ChallengeStatus.ACTIVE,
+    )
+    db.add(challenge)
+    db.flush()
+    for position, game_id in enumerate(pinned):
+        db.add(ChallengeGame(challenge_id=challenge.id, game_id=game_id, position=position))
     db.commit()
     return RedirectResponse(url=CHALLENGE_URL, status_code=303)
 
@@ -1678,8 +1871,232 @@ def challenge_remove(
     return RedirectResponse(url=CHALLENGE_URL, status_code=303)
 
 
+@router.post("/desafios/{challenge_id}/compartilhar")
+def challenge_share(
+    challenge_id: int,
+    player: CurrentPlayer,
+    username: str = Form(""),
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    """Convida um amigo (pelo username) para participar do desafio."""
+    challenge = _get_challenge(db, player.id, challenge_id)
+    if challenge is None:
+        return RedirectResponse(url=CHALLENGE_URL, status_code=303)
+    try:
+        challenge_shares_core.share_challenge(db, player, challenge, username)
+    except challenge_shares_core.ChallengeShareError as problem:
+        return RedirectResponse(
+            url=f"{CHALLENGE_URL}?msg={quote(problem.message)}", status_code=303
+        )
+    return RedirectResponse(url=CHALLENGE_URL, status_code=303)
+
+
+@router.post("/desafios/convites/{share_id}/aceitar")
+def challenge_invite_accept(
+    share_id: int, player: CurrentPlayer, db: Session = Depends(get_db)
+) -> RedirectResponse:
+    share = db.get(ChallengeShare, share_id)
+    if share is not None and share.user_id == player.id:
+        try:
+            challenge_shares_core.respond_to_share(db, share, accept=True)
+        except challenge_shares_core.ChallengeShareError:
+            pass
+    return RedirectResponse(url=CHALLENGE_URL, status_code=303)
+
+
+@router.post("/desafios/convites/{share_id}/recusar")
+def challenge_invite_decline(
+    share_id: int, player: CurrentPlayer, db: Session = Depends(get_db)
+) -> RedirectResponse:
+    share = db.get(ChallengeShare, share_id)
+    if share is not None and share.user_id == player.id:
+        try:
+            challenge_shares_core.respond_to_share(db, share, accept=False)
+        except challenge_shares_core.ChallengeShareError:
+            pass
+    return RedirectResponse(url=CHALLENGE_URL, status_code=303)
+
+
+@router.post("/desafios/{challenge_id}/sair")
+def challenge_leave(
+    challenge_id: int, player: CurrentPlayer, db: Session = Depends(get_db)
+) -> RedirectResponse:
+    """Sai de um desafio compartilhado que o jogador havia aceitado."""
+    try:
+        challenge_shares_core.leave_challenge(db, player.id, challenge_id)
+    except challenge_shares_core.ChallengeShareError:
+        pass
+    return RedirectResponse(url=CHALLENGE_URL, status_code=303)
+
+
 @router.post("/desafios/check-in")
 def challenge_checkin(player: CurrentPlayer, db: Session = Depends(get_db)) -> RedirectResponse:
     """Marca "joguei hoje" (idempotente no mesmo dia)."""
     register_checkin(db, player.id)
     return RedirectResponse(url=CHALLENGE_URL, status_code=303)
+
+
+# ---------------------------------------------------------------------------
+# Amigos: pedidos por username, aceite/recusa e visita à biblioteca do amigo
+# ---------------------------------------------------------------------------
+
+
+def _render_friends(
+    request: Request,
+    player: User,
+    db: Session,
+    *,
+    error: str | None = None,
+    status_code: int = 200,
+) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request,
+        "web/friends.html",
+        _context(
+            request,
+            active=FRIENDS_URL,
+            player=player,
+            friends=friends_core.list_friends(db, player.id),
+            incoming=friends_core.incoming_requests(db, player.id),
+            outgoing=friends_core.outgoing_requests(db, player.id),
+            error=error,
+        ),
+        status_code=status_code,
+    )
+
+
+@router.get("/amigos", response_class=HTMLResponse)
+def friends_page(
+    request: Request, player: CurrentPlayer, db: Session = Depends(get_db)
+) -> HTMLResponse:
+    return _render_friends(request, player, db)
+
+
+@router.post("/amigos/adicionar", response_class=HTMLResponse)
+def friend_add(
+    request: Request,
+    player: CurrentPlayer,
+    username: str = Form(...),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Envia um pedido de amizade pelo username do outro jogador."""
+    try:
+        friends_core.send_request(db, player, username)
+    except friends_core.FriendError as problem:
+        return _render_friends(request, player, db, error=problem.message, status_code=problem.status_code)
+    return RedirectResponse(url=FRIENDS_URL, status_code=303)
+
+
+@router.post("/amigos/{request_id}/aceitar")
+def friend_accept(
+    request_id: int, player: CurrentPlayer, db: Session = Depends(get_db)
+) -> RedirectResponse:
+    item = db.get(Friendship, request_id)
+    if item is not None and item.addressee_id == player.id:
+        try:
+            friends_core.respond(db, item, accept=True)
+        except friends_core.FriendError:
+            pass
+    return RedirectResponse(url=FRIENDS_URL, status_code=303)
+
+
+@router.post("/amigos/{request_id}/recusar")
+def friend_reject(
+    request_id: int, player: CurrentPlayer, db: Session = Depends(get_db)
+) -> RedirectResponse:
+    item = db.get(Friendship, request_id)
+    if item is not None and item.addressee_id == player.id:
+        try:
+            friends_core.respond(db, item, accept=False)
+        except friends_core.FriendError:
+            pass
+    return RedirectResponse(url=FRIENDS_URL, status_code=303)
+
+
+@router.post("/amigos/{friend_id}/remover")
+def friend_remove(
+    friend_id: int, player: CurrentPlayer, db: Session = Depends(get_db)
+) -> RedirectResponse:
+    try:
+        friends_core.remove_friend(db, player.id, friend_id)
+    except friends_core.FriendError:
+        pass
+    return RedirectResponse(url=FRIENDS_URL, status_code=303)
+
+
+@router.get("/amigos/{friend_id}", response_class=HTMLResponse)
+def friend_library(
+    friend_id: int, request: Request, player: CurrentPlayer, db: Session = Depends(get_db)
+) -> HTMLResponse:
+    """Biblioteca de um amigo: status e progresso, sem a nota privada."""
+    friend = db.get(User, friend_id)
+    if friend is None or not friends_core.are_friends(db, player.id, friend_id):
+        return _not_found(request, player)
+
+    entries = list(
+        db.scalars(
+            select(UserGame)
+            .where(UserGame.user_id == friend_id)
+            .order_by(PRIORITY_ORDER, UserGame.updated_at.desc(), UserGame.id.desc())
+        ).all()
+    )
+    return templates.TemplateResponse(
+        request,
+        "web/friend_library.html",
+        _context(
+            request,
+            active=FRIENDS_URL,
+            player=player,
+            friend=friend,
+            entries=entries,
+        ),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Notificações: sino do header (HTMX) + marcar como lidas
+# ---------------------------------------------------------------------------
+
+
+def _notification_bell_context(request: Request, player: User, db: Session) -> dict:
+    """Dados do sino, checando os lançamentos da lista de desejos ao abrir."""
+    notifications_core.sync_wishlist_releases(db, player.id)
+    return {
+        "notifications": notifications_core.latest(db, player.id),
+        "unread": notifications_core.unread_count(db, player.id),
+    }
+
+
+@router.get("/notificacoes/feed", response_class=HTMLResponse)
+def notifications_feed(
+    request: Request, player: CurrentPlayer, db: Session = Depends(get_db)
+) -> HTMLResponse:
+    """Parcial do sino carregada no header (badge + lista)."""
+    return templates.TemplateResponse(
+        request,
+        "web/_notification_bell.html",
+        _notification_bell_context(request, player, db),
+    )
+
+
+@router.post("/notificacoes/marcar-todas", response_class=HTMLResponse)
+def notifications_mark_all(
+    request: Request, player: CurrentPlayer, db: Session = Depends(get_db)
+) -> HTMLResponse:
+    notifications_core.mark_all_read(db, player.id)
+    return templates.TemplateResponse(
+        request,
+        "web/_notification_bell.html",
+        _notification_bell_context(request, player, db),
+    )
+
+
+@router.post("/notificacoes/{notification_id}/lida")
+def notification_read(
+    notification_id: int,
+    player: CurrentPlayer,
+    next: str = Form(""),
+    db: Session = Depends(get_db),
+) -> RedirectResponse:
+    notifications_core.mark_read(db, player.id, notification_id)
+    return RedirectResponse(url=_safe_next(next, "/"), status_code=303)

@@ -1,0 +1,80 @@
+{% extends "web/base.html" %}
+{% set friend_label = friend.username or friend.name %}
+{% block title %}Biblioteca de {{ friend_label }} — DetoNOTE{% endblock %}
+{% block description %}Biblioteca de {{ friend_label }} no DetoNOTE: status e progresso dos jogos.{% endblock %}
+
+{% set status_styles = {
+  'want_to_play': 'bg-info/15 text-info',
+  'backlog': 'bg-muted/15 text-muted',
+  'playing': 'bg-brand/15 text-brandink',
+  'paused': 'bg-warning/15 text-warning',
+  'completed': 'bg-success/15 text-success',
+  'dropped': 'bg-overlay/10 text-muted'
+} %}
+
+{% block content %}
+<section class="mx-auto max-w-6xl px-5 pt-12 sm:pt-16">
+  <a href="/amigos" class="lbl text-sm text-muted transition hover:text-fg">← Voltar para amigos</a>
+
+  <div class="mt-4 flex items-center gap-4">
+    <span class="brand-mark chamfer-sm h-12 w-12 text-base">{{ initials(friend_label) }}</span>
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight text-fg sm:text-3xl">Biblioteca de {{ friend_label }}</h1>
+      <p class="mt-1 text-sm text-muted">{{ entries|length }} jogo{{ '' if entries|length == 1 else 's' }} na coleção.</p>
+    </div>
+  </div>
+  <p class="mt-3 text-xs text-faint">Você vê o status e o progresso, mas não as anotações privadas dele.</p>
+
+  {% if entries %}
+  <div class="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    {% for entry in entries %}
+    <div class="chamfer min-w-0 overflow-hidden border border-line/5 bg-surface">
+      <a href="/jogos/{{ entry.game.slug }}" class="block">
+        {% if entry.game.cover_url %}
+        <img src="{{ entry.game.cover_url }}" alt="Capa de {{ entry.game.title }}" class="h-32 w-full object-cover">
+        {% else %}
+        <div class="flex h-32 items-end bg-gradient-to-br from-brand/40 to-accent/20 p-4">
+          <span class="text-3xl font-bold text-fg/90">{{ entry.game.title[0]|upper }}</span>
+        </div>
+        {% endif %}
+      </a>
+      <div class="p-4">
+        <div class="flex items-start justify-between gap-2">
+          <h3 class="truncate text-base font-semibold text-fg">{{ entry.game.title }}</h3>
+          {% if entry.platinum_achieved %}
+          <span class="shrink-0 chamfer-sm bg-warning/15 px-2 py-0.5 text-[11px] font-medium text-warning">Platina</span>
+          {% endif %}
+        </div>
+
+        <div class="mt-2 flex flex-wrap gap-1.5">
+          <span class="chamfer-sm px-2 py-0.5 text-[11px] font-medium {{ status_styles.get(entry.status.value, 'bg-overlay/5 text-muted') }}">
+            {{ entry.status.label }}
+          </span>
+          {% if entry.platform %}
+          <span class="chamfer-sm bg-overlay/5 px-2 py-0.5 text-[11px] text-muted">{{ entry.platform.name }}</span>
+          {% endif %}
+        </div>
+
+        {% set lit = entry.progress | progress_segments %}
+        <div class="mt-4">
+          <div class="flex items-center justify-between">
+            <span class="lbl text-muted">{{ entry.progress | progress_label }}</span>
+            <span class="num text-[11px] text-faint">{{ entry.progress | progress_milestone }}%</span>
+          </div>
+          <div class="prog-track mt-2">
+            {% for i in range(4) %}
+            <span class="seg{% if i < lit %} on{% endif %}"></span>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="chamfer mt-8 border border-line/5 bg-surface p-10 text-center">
+    <p class="text-sm text-muted">{{ friend_label }} ainda não tem jogos na biblioteca.</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

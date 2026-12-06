@@ -4,6 +4,7 @@ class AppUser {
     required this.id,
     required this.name,
     required this.email,
+    this.username,
     this.avatarUrl,
     this.onboardingSeenAt,
     this.createdAt,
@@ -11,6 +12,10 @@ class AppUser {
 
   final int id;
   final String name;
+
+  /// Identificador publico usado para adicionar e pesquisar amigos. `null`
+  /// apenas para contas antigas, criadas antes deste campo existir.
+  final String? username;
   final String email;
   final String? avatarUrl;
 
@@ -22,12 +27,16 @@ class AppUser {
   /// `true` enquanto o jogador nao concluiu o onboarding.
   bool get needsOnboarding => onboardingSeenAt == null;
 
+  /// `true` quando a conta ainda nao escolheu o username (contas antigas).
+  bool get needsUsername => username == null || username!.isEmpty;
+
   factory AppUser.fromJson(Map<String, dynamic> json) {
     final Object? createdAt = json['created_at'];
     final Object? onboarding = json['onboarding_seen_at'];
     return AppUser(
       id: json['id'] as int,
       name: json['name'] as String,
+      username: json['username'] as String?,
       email: json['email'] as String,
       avatarUrl: json['avatar_url'] as String?,
       onboardingSeenAt:
