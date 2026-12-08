@@ -60,6 +60,12 @@ aceita — inclusive fora do padrão 600 × 900 — e o catálogo a ajusta na
 exibição. Arquivos idênticos já presentes são reutilizados. O CSV existente
 continua aceitando URLs e caminhos `/static/...` sem alteração no formato.
 
+Os dados de revisão (candidatos e opções de imagem) só são necessários enquanto
+a capa não foi aplicada. Assim que uma capa é baixada e gravada em `cover_url`,
+essas listas são descartadas para não ocupar espaço; quando o processamento
+completo termina, o mesmo acontece com todos os itens do lote. O histórico leve
+(status, resultado escolhido, caminho local e motivo) é mantido para o relatório.
+
 ## Migração e desenvolvimento
 
 A automação cria tabelas de histórico e progresso. No banco de desenvolvimento,

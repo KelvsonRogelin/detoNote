@@ -416,6 +416,31 @@ def _store_cover_result(
     )
 
 
+def purge_used_payload(db: Session, job: CoverAutomationJob) -> int:
+    """Descarta os dados de revisão já sem uso para liberar espaço no servidor.
+
+    ``candidates`` e ``grid_options`` são listas grandes de imagens (JSON) que só
+    servem durante a revisão. Depois que a capa foi baixada e gravada em
+    ``game.cover_url``, ou quando o processamento completo termina, esse conteúdo
+    vira peso morto e é removido. Os campos leves (``selected_*``,
+    ``local_cover_url``, status e motivo) são preservados para o relatório.
+    """
+    drop_all = job.status == "completed"
+    released = 0
+    items = db.scalars(
+        select(CoverAutomationItem).where(CoverAutomationItem.job_id == job.id)
+    ).all()
+    for item in items:
+        if not drop_all and item.application_status != "applied":
+            continue
+        if not item.candidates and not item.grid_options:
+            continue
+        item.candidates = []
+        item.grid_options = []
+        released += 1
+    return released
+
+
 def _pause_for_service_error(error: SteamGridDBError) -> bool:
     return isinstance(
         error,
@@ -526,6 +551,8 @@ def run_next_batch(
                     "test",
                 } else "completed"
                 job.finished_at = datetime.now(timezone.utc)
+
+        released = purge_used_payload(db, job) if not paused else 0
         db.flush()
     finally:
         if created_client:
@@ -539,5 +566,6 @@ def run_next_batch(
         "processed": job.processed,
         "batch_processed": processed_in_batch,
         "applied": applied,
+        "released": released,
         "paused": paused,
     }

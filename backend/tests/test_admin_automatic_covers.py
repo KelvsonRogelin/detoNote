@@ -242,6 +242,118 @@ def test_admin_can_run_test_and_persist_associated_cover(
     assert item.application_status == "applied"
 
 
+def test_applied_batch_releases_review_payload(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch,
+    tmp_path,
+) -> None:
+    _patch_steamgriddb(monkeypatch, tmp_path)
+    _login_admin(client, db_session)
+    game = _create_game(db_session, "Celeste")
+
+    job_id = _job_id(
+        client.post("/admin/capas-automaticas/preview", follow_redirects=False)
+    )
+    _preview_and_finish_search(client, job_id)
+    item = db_session.scalar(
+        select(CoverAutomationItem).where(CoverAutomationItem.job_id == job_id)
+    )
+    assert item is not None and item.candidates and item.grid_options
+
+    client.post(
+        f"/admin/capas-automaticas/jobs/{job_id}/teste",
+        data={"item_ids": [str(item.id)]},
+        follow_redirects=False,
+    )
+    progress = client.post(f"/admin/capas-automaticas/jobs/{job_id}/lote").json()
+
+    db_session.refresh(item)
+    assert progress["applied"] == 1
+    assert progress["released"] == 1
+    # A capa usada continua registrada, mas as listas de revisão são descartadas.
+    assert item.candidates == []
+    assert item.grid_options == []
+    assert item.selected_grid_url is not None
+    assert item.local_cover_url is not None
+
+
+def test_completed_full_job_releases_all_review_payload(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch,
+    tmp_path,
+) -> None:
+    _patch_steamgriddb(monkeypatch, tmp_path)
+    _login_admin(client, db_session)
+    _create_game(db_session, "Celeste")
+    _create_game(db_session, "Hades")
+
+    job_id = _job_id(
+        client.post("/admin/capas-automaticas/preview", follow_redirects=False)
+    )
+    _preview_and_finish_search(client, job_id)
+
+    started = client.post(
+        f"/admin/capas-automaticas/jobs/{job_id}/completo",
+        follow_redirects=False,
+    )
+    assert started.status_code == 303
+    result = client.post(f"/admin/capas-automaticas/jobs/{job_id}/lote").json()
+
+    job = db_session.scalar(
+        select(CoverAutomationJob).where(CoverAutomationJob.id == job_id)
+    )
+    items = db_session.scalars(
+        select(CoverAutomationItem).where(CoverAutomationItem.job_id == job_id)
+    ).all()
+
+    assert result["status"] == "completed"
+    assert result["applied"] == 2
+    assert result["released"] == 2
+    assert job is not None and job.status == "completed"
+    assert all(item.candidates == [] and item.grid_options == [] for item in items)
+
+
+def test_completed_job_page_releases_leftover_payload(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    _login_admin(client, db_session)
+    game = _create_game(db_session, "Celeste")
+    job = CoverAutomationJob(
+        mode="full",
+        status="completed",
+        include_existing=False,
+        replace_existing=False,
+        total=1,
+        processed=1,
+    )
+    db_session.add(job)
+    db_session.flush()
+    item = CoverAutomationItem(
+        job_id=job.id,
+        game_id=game.id,
+        preview_status="exact",
+        application_status="applied",
+        candidates=[{"id": 10, "name": "Celeste", "grids": []}],
+        grid_options=[{"id": 1010, "url": "https://cdn.steamgriddb.com/grid/x.jpg"}],
+        selected_grid_url="https://cdn.steamgriddb.com/grid/x.jpg",
+        local_cover_url="/static/img/games/x.jpg",
+    )
+    db_session.add(item)
+    db_session.commit()
+
+    page = client.get(f"/admin/capas-automaticas?job_id={job.id}")
+
+    assert page.status_code == 200
+    db_session.refresh(item)
+    assert item.candidates == []
+    assert item.grid_options == []
+    assert item.selected_grid_url == "https://cdn.steamgriddb.com/grid/x.jpg"
+    assert item.local_cover_url == "/static/img/games/x.jpg"
+
+
 def test_invalid_download_is_rejected_without_associating_cover(
     client: TestClient,
     db_session: Session,

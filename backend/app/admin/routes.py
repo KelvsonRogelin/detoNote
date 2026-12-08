@@ -22,6 +22,7 @@ from app.core.cover_automation import (
     approve_manual_candidate,
     create_preview_job,
     inspect_candidate_grids,
+    purge_used_payload,
     retry_unmatched,
     run_next_batch,
     start_full_batch,
@@ -548,6 +549,11 @@ def automatic_covers_page(
         )
     else:
         job = db.get(CoverAutomationJob, job_id)
+
+    if job is not None and job.status == "completed":
+        # Job finalizado: descarta os dados de revisão que ainda estivessem guardados.
+        if purge_used_payload(db, job):
+            db.commit()
 
     with_covers = db.scalar(
         select(func.count())
