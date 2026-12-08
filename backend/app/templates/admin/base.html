@@ -203,7 +203,11 @@
         if (url.searchParams.has('flash')) {
           url.searchParams.delete('flash');
           url.searchParams.delete('level');
-          window.history.replaceState({}, '', url.pathname + (url.search || ''));
+          window.history.replaceState(
+            {},
+            '',
+            url.pathname + (url.search || '') + (url.hash || '')
+          );
         }
       } catch (error) { /* sem URL/history: mantem a URL como esta */ }
     })();

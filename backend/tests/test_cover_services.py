@@ -265,6 +265,20 @@ def test_sequential_title_is_not_prioritized_over_exact_match() -> None:
     assert result.selected["id"] == 1
 
 
+def test_exact_title_wins_over_near_duplicate_in_same_franchise() -> None:
+    result = evaluate_game_match(
+        "Final Fantasy VI",
+        [
+            {"id": 1, "name": "Final Fantasy VI"},
+            {"id": 2, "name": "Final Fantasy VII"},
+            {"id": 3, "name": "Final Fantasy VI Advance"},
+        ],
+    )
+    assert result.status == "exact"
+    assert result.selected is not None
+    assert result.selected["id"] == 1
+
+
 def test_duplicate_exact_results_require_manual_review() -> None:
     result = evaluate_game_match(
         "Celeste",

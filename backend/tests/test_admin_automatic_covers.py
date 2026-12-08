@@ -478,6 +478,8 @@ def test_manual_review_falls_back_to_other_vertical_dimensions_and_keeps_page(
 
     assert response.status_code == 303
     assert "result_page=2" in response.headers["location"]
+    # A âncora devolve o admin à lista de capas do jogo, sem voltar ao topo.
+    assert response.headers["location"].endswith(f"#opcoes-{item.id}-10")
     assert _FakeSteamGridDBClient.grid_requests == [
         (10, "600x900"),
         (10, None),
@@ -547,6 +549,7 @@ def test_exact_match_shows_preselected_cover_and_allows_an_alternative(
     )
     assert inspected.status_code == 303
     assert "expanded_item_id=" in inspected.headers["location"]
+    assert inspected.headers["location"].endswith(f"#opcoes-{item.id}-10")
     inspected_page = client.get(inspected.headers["location"])
     assert re.search(r"<details[^>]*\bopen\b", inspected_page.text)
     db_session.refresh(item)
@@ -560,6 +563,7 @@ def test_exact_match_shows_preselected_cover_and_allows_an_alternative(
     )
     db_session.refresh(item)
     assert approved.status_code == 303
+    assert approved.headers["location"].endswith(f"#item-{item.id}")
     assert item.preview_status == "approved"
     assert item.match_status == "manual"
     assert item.selected_grid_id == alternate_grid["id"]
@@ -598,6 +602,8 @@ def test_manual_review_shows_warning_when_candidate_has_no_vertical_covers(
 
     assert response.status_code == 303
     assert "level=warning" in response.headers["location"]
+    # Sem imagens, a âncora cai no próprio item (não há bloco de opções).
+    assert response.headers["location"].endswith(f"#item-{item.id}")
     page = client.get(response.headers["location"])
     assert "Nenhuma imagem de capa foi encontrada" in page.text
     assert "Atenção" in page.text

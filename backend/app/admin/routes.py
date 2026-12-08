@@ -104,15 +104,25 @@ def _page_numbers(current: int, total_pages: int, window: int = 7) -> list[int |
     return pages
 
 
-def _redirect(url: str, *, flash: str | None = None, level: str = "success") -> RedirectResponse:
+def _redirect(
+    url: str,
+    *,
+    flash: str | None = None,
+    level: str = "success",
+    anchor: str | None = None,
+) -> RedirectResponse:
     """Redireciona (padrao POST/Redirect/GET) levando o aviso de retorno na query string.
 
     O layout lê ``flash``/``level`` e exibe o aviso como toast; o parametro e
-    removido da URL pelo proprio front apos a exibicao.
+    removido da URL pelo proprio front apos a exibicao. ``anchor`` rola a pagina
+    de volta ate o elemento informado (ex.: o item de capa que o admin editou),
+    evitando que a tela volte ao topo a cada acao.
     """
     if flash:
         separator = "&" if "?" in url else "?"
         url = f"{url}{separator}{urlencode({'flash': flash, 'level': level})}"
+    if anchor:
+        url = f"{url}#{anchor}"
     return RedirectResponse(url=url, status_code=303)
 
 
@@ -815,6 +825,7 @@ def automatic_covers_inspect_candidate(
             return_url,
             flash=str(error),
             level="error",
+            anchor=f"item-{item_id}",
         )
     return _redirect(
         return_url,
@@ -824,6 +835,9 @@ def automatic_covers_inspect_candidate(
             else "Nenhuma imagem de capa foi encontrada para esse candidato. Tente outro."
         ),
         level="success" if options else "warning",
+        anchor=(
+            f"opcoes-{item_id}-{candidate_id}" if options else f"item-{item_id}"
+        ),
     )
 
 
@@ -840,6 +854,7 @@ def automatic_covers_approve_candidate(
     return_url = (
         f"/admin/capas-automaticas?job_id={job_id}"
         f"&result_page={max(result_page, 1)}"
+        f"&expanded_item_id={item_id}&expanded_candidate_id={candidate_id}"
     )
     item = db.scalar(
         select(CoverAutomationItem).where(
@@ -857,6 +872,7 @@ def automatic_covers_approve_candidate(
             return_url,
             flash="Resultado de revisão não encontrado.",
             level="error",
+            anchor=f"item-{item_id}",
         )
     try:
         approve_manual_candidate(item, candidate_id=candidate_id, grid_id=grid_id)
@@ -867,10 +883,12 @@ def automatic_covers_approve_candidate(
             return_url,
             flash=str(error),
             level="error",
+            anchor=f"item-{item_id}",
         )
     return _redirect(
         return_url,
         flash="Correspondência aprovada manualmente.",
+        anchor=f"item-{item_id}",
     )
 
 

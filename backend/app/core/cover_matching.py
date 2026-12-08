@@ -151,18 +151,22 @@ def evaluate_game_match(
     top = ranked[0]
     next_score = ranked[1]["score"] if len(ranked) > 1 else 0.0
     margin = top["score"] - next_score
-    is_unambiguous_exact = top["exact"] and (
-        len(ranked) == 1 or margin >= AUTO_MIN_MARGIN
-    )
+    top_has_conflict = bool(top["conflicts"])
     is_high_confidence = (
         top["score"] >= AUTO_FUZZY_MIN_SCORE and margin >= AUTO_MIN_MARGIN
     )
-    top_has_conflict = bool(top["conflicts"])
+    # Título idêntico após normalização é decisivo: em franquias com títulos
+    # parecidos (ex.: "Final Fantasy VI" x "Final Fantasy VII") o match exato
+    # tem margem pequena e antes ia indevidamente para revisão manual.
+    exact_matches = [entry for entry in ranked if entry["exact"]]
 
-    if not top_has_conflict and is_unambiguous_exact:
+    selected: dict[str, Any] | None = None
+    if len(exact_matches) == 1 and not exact_matches[0]["conflicts"]:
+        selected = exact_matches[0]
         status = "exact"
         reason = "Título correspondente após normalização."
     elif not top_has_conflict and is_high_confidence:
+        selected = top
         status = "high_confidence"
         reason = "Correspondência aproximada com alta confiança."
     else:
@@ -178,7 +182,7 @@ def evaluate_game_match(
 
     return MatchDecision(
         status,
-        top if status in {"exact", "high_confidence"} else None,
+        selected,
         ranked[:MAX_MANUAL_CANDIDATES],
         reason,
     )
