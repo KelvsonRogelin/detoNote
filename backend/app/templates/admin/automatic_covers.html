@@ -3,6 +3,16 @@
 {% block heading %}Capas automáticas{% endblock %}
 {% block subheading %}Busca revisável de capas verticais pela SteamGridDB{% endblock %}
 
+{% block head_extra %}
+<style>html.pre-scroll body > *:not(dialog) { visibility: hidden; }</style>
+<script>
+  // A revisão recarrega a página trazendo uma âncora (#item-… / #opcoes-…).
+  // Escondemos o conteúdo até a rolagem ser aplicada, para não exibir a página
+  // no topo por um instante e só depois "descer" até o jogo.
+  if (window.location.hash) document.documentElement.classList.add('pre-scroll');
+</script>
+{% endblock %}
+
 {% block content %}
 <section class="grid grid-cols-1 gap-3 sm:grid-cols-2">
   <div class="chamfer border border-line/5 bg-surface p-4">
@@ -433,19 +443,33 @@
     button.textContent = 'Processando…';
   });
 
-  // A revisão (ver opções / aprovar capa) recarrega a página; sem isso ela
-  // voltaria ao topo e o admin teria de rolar de novo até o jogo. O
-  // redirecionamento traz uma âncora (#item-… ou #opcoes-…) e rolamos até ela;
-  // como o aviso de retorno abre em modal, repetimos a rolagem ao fechá-lo.
+  // A revisão (ver opções / aprovar capa) recarrega a página. O redirecionamento
+  // traz uma âncora (#item-… ou #opcoes-…); rolamos até ela antes da primeira
+  // pintura (por isso o conteúdo fica oculto via .pre-scroll) para não exibir a
+  // página no topo e só depois descer. O aviso de retorno abre em modal, então
+  // repetimos a rolagem ao fechá-lo.
   const scrollToAnchor = () => {
     const id = window.location.hash.slice(1);
     if (!id) return;
     const target = document.getElementById(id);
     if (target) target.scrollIntoView({ block: 'start' });
   };
-  window.addEventListener('load', scrollToAnchor);
-  const feedback = document.getElementById('admin-feedback');
-  if (feedback) feedback.addEventListener('close', scrollToAnchor);
+  const revealPage = () => document.documentElement.classList.remove('pre-scroll');
+  const applyAnchor = () => {
+    scrollToAnchor();
+    revealPage();
+  };
+
+  // Dois rAF: garante que o layout já foi calculado antes de rolar/revelar.
+  requestAnimationFrame(() => requestAnimationFrame(applyAnchor));
+  document.addEventListener('DOMContentLoaded', () => {
+    applyAnchor();
+    const feedback = document.getElementById('admin-feedback');
+    if (feedback) feedback.addEventListener('close', scrollToAnchor);
+  });
+  window.addEventListener('load', applyAnchor);
+  // Segurança: nunca deixar a página oculta, aconteça o que acontecer.
+  setTimeout(revealPage, 800);
 })();
 </script>
 {% endblock %}

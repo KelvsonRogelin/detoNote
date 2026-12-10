@@ -493,6 +493,8 @@ def test_manual_review_falls_back_to_other_vertical_dimensions_and_keeps_page(
     page = client.get(response.headers["location"])
     assert "620" in page.text and "930" in page.text
     assert "Atenção" not in page.text
+    # Oculta o conteúdo até rolar até a âncora, evitando o "pulo" ao topo.
+    assert "pre-scroll" in page.text
 
 
 def test_exact_match_shows_preselected_cover_and_allows_an_alternative(
