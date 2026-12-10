@@ -93,13 +93,14 @@ class _GameHubAppState extends State<GameHubApp> with WidgetsBindingObserver {
                 theme: AppTheme.light(),
                 darkTheme: AppTheme.dark(),
                 themeMode: _theme.mode,
-                // Os widgets leem AppColors direto (estatico), entao nao
-                // dependem do Theme herdeiro e nao reconstruiriam sozinhos.
-                // A chave por brilho forca a subarvore a reler a paleta nova.
-                home: KeyedSubtree(
-                  key: ValueKey<Brightness>(brightness),
-                  child: const _AuthGate(),
-                ),
+                // Os widgets leem AppColors direto (estatico), entao precisam
+                // ser reconstruidos para reler a paleta nova. Fazemos isso
+                // reconstruindo a arvore (sem KeyedSubtree por brilho): uma key
+                // por brilho reCRIAVA a subarvore e zerava o estado do HomeShell,
+                // jogando o jogador de volta para a Home ao trocar o tema.
+                // Toda a cadeia abaixo e' nao-const para o rebuild alcancar as
+                // telas, preservando os States (aba atual, rolagem, filtros).
+                home: _AuthGate(),
               );
             },
           ),
@@ -119,17 +120,17 @@ class _AuthGate extends StatelessWidget {
 
     switch (auth.status) {
       case AuthStatus.checking:
-        return const _SplashScreen();
+        return _SplashScreen();
       case AuthStatus.authenticated:
         // Usuario novo (tutorial ainda nao visto) cai no onboarding antes do
         // shell; quem ja concluiu (web ou app) vai direto para o app.
-        if (auth.needsOnboarding) return const OnboardingScreen();
+        if (auth.needsOnboarding) return OnboardingScreen();
         // Contas antigas (sem username) escolhem o identificador publico antes
         // de usar o app — mesma regra aplicada no portal web.
-        if (auth.needsUsername) return const ChooseUsernameScreen();
-        return const HomeShell();
+        if (auth.needsUsername) return ChooseUsernameScreen();
+        return HomeShell();
       case AuthStatus.unauthenticated:
-        return const LoginScreen();
+        return LoginScreen();
     }
   }
 }
