@@ -19,7 +19,7 @@ from xml.etree import ElementTree
 
 import qrcode
 import qrcode.image.svg
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
@@ -694,24 +694,26 @@ def games_catalog(
     request: Request,
     player: OptionalPlayer,
     q: str = "",
-    platform_id: str = "",
+    platform_id: list[str] = Query(default=[]),
     genre: str = "",
     new_releases: bool = False,
+    sort: str = "asc",
     page: int = 1,
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     term = q.strip()
     genre_term = genre.strip()
-    # O select envia string vazia quando nada esta escolhido.
-    platform_value = int(platform_id) if platform_id.strip().isdigit() else None
+    # O filtro de plataforma aceita multipla selecao: o formulario envia um
+    # valor por caixa marcada e ignoramos valores vazios/invalidos.
+    platform_values = [int(value) for value in platform_id if value.strip().isdigit()]
 
     stmt = select(Game)
     if term:
         stmt = stmt.where(func.lower(Game.title).like(f"%{term.lower()}%"))
     if genre_term:
         stmt = stmt.where(func.lower(Game.genre) == genre_term.lower())
-    if platform_value is not None:
-        stmt = stmt.where(Game.platforms.any(GamePlatform.platform_id == platform_value))
+    if platform_values:
+        stmt = stmt.where(Game.platforms.any(GamePlatform.platform_id.in_(platform_values)))
     if new_releases:
         start, end = new_release_range()
         stmt = stmt.where(
@@ -720,12 +722,15 @@ def games_catalog(
             Game.release_date <= end,
         )
 
+    # Ordenação alfabética pelo título (crescente por padrão).
+    order = Game.title.desc() if sort == "desc" else Game.title.asc()
+
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     total_pages = max(1, -(-total // CATALOG_PAGE_SIZE))  # divisao arredondada para cima
     current_page = min(max(page, 1), total_pages)
     games = list(
         db.scalars(
-            stmt.order_by(Game.title)
+            stmt.order_by(order)
             .offset((current_page - 1) * CATALOG_PAGE_SIZE)
             .limit(CATALOG_PAGE_SIZE)
         ).all()
@@ -742,7 +747,7 @@ def games_catalog(
     if (
         current_page > 1
         and not term
-        and platform_value is None
+        and not platform_values
         and not genre_term
         and not new_releases
     ):
@@ -760,8 +765,9 @@ def games_catalog(
         page_numbers=_page_numbers(current_page, total_pages),
         library_game_ids=library_game_ids,
         q=term,
-        selected_platform=platform_value,
+        selected_platforms=platform_values,
         selected_genre=genre_term,
+        selected_sort="desc" if sort == "desc" else "asc",
         new_releases_only=new_releases,
         **_catalog_filters(db),
     )

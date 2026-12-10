@@ -126,10 +126,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
     }
   }
 
-  /// Quantos filtros (plataforma, genero, lancamentos) estao ativos.
+  /// Quantos filtros (plataformas, genero, lancamentos) estao ativos.
   int _activeFilterCount(CatalogController controller) {
-    int count = 0;
-    if (controller.platformId != null) count++;
+    int count = controller.platformIds.length;
     if (controller.genre != null) count++;
     if (controller.newReleasesOnly) count++;
     return count;
@@ -310,8 +309,7 @@ class _ActiveFiltersBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final List<Widget> chips = <Widget>[];
 
-    final int? platformId = controller.platformId;
-    if (platformId != null) {
+    for (final int platformId in controller.platformIds) {
       String label = 'Plataforma';
       for (final Platform platform in controller.platforms) {
         if (platform.id == platformId) {
@@ -322,7 +320,7 @@ class _ActiveFiltersBar extends StatelessWidget {
       chips.add(
         _ActiveFilterChip(
           label: label,
-          onDeleted: () => controller.selectPlatform(null),
+          onDeleted: () => controller.togglePlatform(platformId),
         ),
       );
     }
@@ -449,14 +447,15 @@ class _FiltersSheet extends StatelessWidget {
                             children: <Widget>[
                               _FilterChip(
                                 label: 'Todas',
-                                selected: controller.platformId == null,
-                                onTap: () => controller.selectPlatform(null),
+                                selected: controller.platformIds.isEmpty,
+                                onTap: controller.clearPlatforms,
                               ),
                               for (final Platform platform in controller.platforms)
                                 _FilterChip(
                                   label: platform.name,
-                                  selected: controller.platformId == platform.id,
-                                  onTap: () => controller.selectPlatform(platform.id),
+                                  selected:
+                                      controller.platformIds.contains(platform.id),
+                                  onTap: () => controller.togglePlatform(platform.id),
                                 ),
                             ],
                           ),
@@ -478,6 +477,25 @@ class _FiltersSheet extends StatelessWidget {
                                   selected: controller.genre == genre,
                                   onTap: () => controller.selectGenre(genre),
                                 ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          const _SheetLabel('Ordenar por'),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: <Widget>[
+                              _FilterChip(
+                                label: 'Título A–Z',
+                                selected: controller.sort != 'desc',
+                                onTap: () => controller.selectSort('asc'),
+                              ),
+                              _FilterChip(
+                                label: 'Título Z–A',
+                                selected: controller.sort == 'desc',
+                                onTap: () => controller.selectSort('desc'),
+                              ),
                             ],
                           ),
                           const SizedBox(height: 16),
@@ -625,7 +643,7 @@ class _CatalogBody extends StatelessWidget {
           final String query = controller.query.trim();
           final bool canRequestGame =
               query.isNotEmpty &&
-              controller.platformId == null &&
+              controller.platformIds.isEmpty &&
               controller.genre == null &&
               !controller.newReleasesOnly;
           return ListView(

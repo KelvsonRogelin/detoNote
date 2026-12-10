@@ -23,9 +23,19 @@ class ApiClient {
   /// Token JWT atual. `null` quando o usuario nao esta autenticado.
   String? token;
 
-  Uri _uri(String path, [Map<String, String>? query]) {
+  Uri _uri(String path, [Map<String, dynamic>? query]) {
     final Uri uri = Uri.parse('$baseUrl/api/${AppConfig.apiVersion}$path');
-    return query == null ? uri : uri.replace(queryParameters: query);
+    if (query == null || query.isEmpty) return uri;
+    // Normaliza para strings; listas viram parametros repetidos (ex.: multiplas
+    // plataformas no catalogo).
+    final Map<String, dynamic> normalized = <String, dynamic>{};
+    query.forEach((String key, dynamic value) {
+      if (value == null) return;
+      normalized[key] = value is Iterable
+          ? value.map((dynamic item) => '$item').toList(growable: false)
+          : '$value';
+    });
+    return uri.replace(queryParameters: normalized);
   }
 
   Map<String, String> _headers() {
@@ -40,7 +50,7 @@ class ApiClient {
     return headers;
   }
 
-  Future<Map<String, dynamic>> get(String path, {Map<String, String>? query}) {
+  Future<Map<String, dynamic>> get(String path, {Map<String, dynamic>? query}) {
     return _send(() => _http.get(_uri(path, query), headers: _headers()));
   }
 

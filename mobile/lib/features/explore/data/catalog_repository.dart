@@ -8,21 +8,28 @@ class CatalogRepository {
   final ApiClient _api;
 
   /// Lista/busca jogos. Todos os filtros sao opcionais.
+  ///
+  /// [platformIds] aceita multiplas plataformas (enviadas como parametros
+  /// repetidos) e [sort] define a ordenacao alfabetica (`asc` ou `desc`).
   Future<GamePage> searchGames({
     String? query,
-    int? platformId,
+    List<int> platformIds = const <int>[],
     String? genre,
     bool newReleases = false,
+    String sort = 'asc',
     int page = 1,
     int pageSize = 20,
   }) async {
-    final Map<String, String> params = <String, String>{
+    final Map<String, dynamic> params = <String, dynamic>{
       'page': '$page',
       'page_size': '$pageSize',
+      'sort': sort,
     };
     final String trimmedQuery = query?.trim() ?? '';
     if (trimmedQuery.isNotEmpty) params['q'] = trimmedQuery;
-    if (platformId != null) params['platform_id'] = '$platformId';
+    if (platformIds.isNotEmpty) {
+      params['platform_id'] = platformIds.map((int id) => '$id').toList(growable: false);
+    }
     if (genre != null && genre.trim().isNotEmpty) params['genre'] = genre.trim();
     if (newReleases) params['new_releases'] = 'true';
 

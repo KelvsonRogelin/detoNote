@@ -431,7 +431,7 @@ def test_games_page_lists_catalog(client: TestClient, db_session: Session) -> No
     assert response.status_code == 200
     assert "Hollow Knight" in response.text
     assert 'id="game-grid"' in response.text
-    assert 'class="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_auto_auto_auto]"' in response.text
+    assert 'class="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_auto_auto_auto_auto]"' in response.text
     assert 'class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"' in response.text
 
 
@@ -541,6 +541,45 @@ def test_games_page_accepts_empty_platform_filter(client: TestClient, db_session
     response = client.get("/jogos", params={"platform_id": ""})
 
     assert response.status_code == 200
+
+
+def test_games_page_filters_by_multiple_platforms(
+    client: TestClient, db_session: Session
+) -> None:
+    switch = Platform(name="Nintendo Switch", manufacturer="Nintendo")
+    switch2 = Platform(name="Nintendo Switch 2", manufacturer="Nintendo")
+    pc = Platform(name="PC", manufacturer="Multiplataforma")
+    db_session.add_all([switch, switch2, pc])
+    db_session.flush()
+
+    zelda = _add_game(db_session, title="Zelda", slug="zelda")
+    zelda.platforms.append(GamePlatform(platform_id=switch.id))
+    mario = _add_game(db_session, title="Mario", slug="mario")
+    mario.platforms.append(GamePlatform(platform_id=switch2.id))
+    counter = _add_game(db_session, title="Counter-Strike", slug="counter-strike")
+    counter.platforms.append(GamePlatform(platform_id=pc.id))
+    db_session.commit()
+
+    # Duas plataformas marcadas combinam no mesmo filtro (OU logico).
+    response = client.get(
+        "/jogos",
+        params=[("platform_id", switch.id), ("platform_id", switch2.id)],
+    )
+
+    assert response.status_code == 200
+    assert "Zelda" in response.text
+    assert "Mario" in response.text
+    assert "Counter-Strike" not in response.text
+
+
+def test_games_page_sorts_titles_descending(client: TestClient, db_session: Session) -> None:
+    _add_game(db_session, title="Celeste", slug="celeste")
+    _add_game(db_session, title="Hollow Knight", slug="hollow-knight")
+
+    response = client.get("/jogos", params={"sort": "desc"})
+
+    assert response.status_code == 200
+    assert response.text.index("Hollow Knight") < response.text.index("Celeste")
 
 
 def test_games_page_htmx_returns_partial(client: TestClient, db_session: Session) -> None:

@@ -3,7 +3,7 @@
 Nenhum endpoint exige autenticacao - o catalogo e informacao publica.
 """
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import func, select
@@ -24,9 +24,10 @@ MAX_PAGE_SIZE = 50
 def list_games(
     db: DbSession,
     q: Annotated[str | None, Query(description="Busca por título (parcial, sem diferenciar maiúsculas)")] = None,
-    platform_id: Annotated[int | None, Query(description="Filtra por plataforma")] = None,
+    platform_id: Annotated[list[int] | None, Query(description="Filtra por uma ou mais plataformas")] = None,
     genre: Annotated[str | None, Query(description="Filtra por gênero")] = None,
     new_releases: Annotated[bool, Query(description="Mostra apenas lançamentos")] = False,
+    sort: Annotated[Literal["asc", "desc"], Query(description="Ordenação alfabética pelo título")] = "asc",
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
 ) -> GamePage:
@@ -36,8 +37,8 @@ def list_games(
         stmt = stmt.where(func.lower(Game.title).like(f"%{q.strip().lower()}%"))
     if genre and genre.strip():
         stmt = stmt.where(func.lower(Game.genre) == genre.strip().lower())
-    if platform_id is not None:
-        stmt = stmt.where(Game.platforms.any(GamePlatform.platform_id == platform_id))
+    if platform_id:
+        stmt = stmt.where(Game.platforms.any(GamePlatform.platform_id.in_(platform_id)))
     if new_releases:
         start, end = new_release_range()
         stmt = stmt.where(
@@ -46,9 +47,12 @@ def list_games(
             Game.release_date <= end,
         )
 
+    # Ordenação alfabética pelo título (crescente por padrão).
+    order = Game.title.desc() if sort == "desc" else Game.title.asc()
+
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     games = db.scalars(
-        stmt.order_by(Game.title).offset((page - 1) * page_size).limit(page_size)
+        stmt.order_by(order).offset((page - 1) * page_size).limit(page_size)
     ).all()
 
     return GamePage(

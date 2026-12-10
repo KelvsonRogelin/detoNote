@@ -23,9 +23,10 @@ class CatalogController extends ChangeNotifier {
   List<String> _genres = const <String>[];
   int _total = 0;
   String _query = '';
-  int? _platformId;
+  final Set<int> _platformIds = <int>{};
   String? _genre;
   bool _newReleasesOnly = false;
+  String _sort = 'asc';
   String? _errorMessage;
   Timer? _debounceTimer;
   int _page = 1;
@@ -38,9 +39,15 @@ class CatalogController extends ChangeNotifier {
   List<String> get genres => _genres;
   int get total => _total;
   String get query => _query;
-  int? get platformId => _platformId;
+
+  /// Plataformas selecionadas (filtro combina varias com OU logico).
+  Set<int> get platformIds => Set<int>.unmodifiable(_platformIds);
+
   String? get genre => _genre;
   bool get newReleasesOnly => _newReleasesOnly;
+
+  /// Ordenacao alfabetica do catalogo: `asc` (padrao) ou `desc`.
+  String get sort => _sort;
   String? get errorMessage => _errorMessage;
 
   /// Ha uma proxima pagina a carregar (scroll infinito).
@@ -52,7 +59,7 @@ class CatalogController extends ChangeNotifier {
   /// Ha algum filtro ativo (usado para diferenciar "catalogo vazio" de
   /// "nada encontrado").
   bool get hasFilter =>
-      _query.trim().isNotEmpty || _platformId != null || _genre != null || _newReleasesOnly;
+      _query.trim().isNotEmpty || _platformIds.isNotEmpty || _genre != null || _newReleasesOnly;
 
   /// Carrega opcoes de filtro e a primeira pagina de jogos.
   Future<void> load() async {
@@ -66,9 +73,18 @@ class CatalogController extends ChangeNotifier {
     _debounceTimer = Timer(_searchDebounce, _fetchGames);
   }
 
-  void selectPlatform(int? platformId) {
-    if (_platformId == platformId) return;
-    _platformId = platformId;
+  /// Adiciona/remove uma plataforma do filtro (selecao multipla).
+  void togglePlatform(int platformId) {
+    if (!_platformIds.remove(platformId)) {
+      _platformIds.add(platformId);
+    }
+    _fetchGames();
+  }
+
+  /// Remove todas as plataformas do filtro.
+  void clearPlatforms() {
+    if (_platformIds.isEmpty) return;
+    _platformIds.clear();
     _fetchGames();
   }
 
@@ -84,10 +100,18 @@ class CatalogController extends ChangeNotifier {
     _fetchGames();
   }
 
-  /// Limpa plataforma, genero e lancamentos (a busca por texto e mantida).
+  /// Define a ordenacao alfabetica (`asc` ou `desc`).
+  void selectSort(String sort) {
+    final String normalized = sort == 'desc' ? 'desc' : 'asc';
+    if (_sort == normalized) return;
+    _sort = normalized;
+    _fetchGames();
+  }
+
+  /// Limpa plataformas, genero e lancamentos (a busca por texto e mantida).
   void clearFilters() {
-    if (_platformId == null && _genre == null && !_newReleasesOnly) return;
-    _platformId = null;
+    if (_platformIds.isEmpty && _genre == null && !_newReleasesOnly) return;
+    _platformIds.clear();
     _genre = null;
     _newReleasesOnly = false;
     _fetchGames();
@@ -119,9 +143,10 @@ class CatalogController extends ChangeNotifier {
     try {
       final GamePage page = await _repository.searchGames(
         query: _query,
-        platformId: _platformId,
+        platformIds: _platformIds.toList(growable: false),
         genre: _genre,
         newReleases: _newReleasesOnly,
+        sort: _sort,
       );
       _games = page.items;
       _total = page.total;
@@ -144,9 +169,10 @@ class CatalogController extends ChangeNotifier {
     try {
       final GamePage page = await _repository.searchGames(
         query: _query,
-        platformId: _platformId,
+        platformIds: _platformIds.toList(growable: false),
         genre: _genre,
         newReleases: _newReleasesOnly,
+        sort: _sort,
         page: _page + 1,
       );
       _page = page.page;

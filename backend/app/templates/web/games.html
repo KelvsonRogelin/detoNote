@@ -5,7 +5,7 @@
 {% block content %}
 {% set active_chips = [] %}
 {% if q %}{% set _ = active_chips.append('Busca: “' ~ q ~ '”') %}{% endif %}
-{% for platform in platforms %}{% if selected_platform == platform.id %}{% set _ = active_chips.append(platform.name) %}{% endif %}{% endfor %}
+{% for platform in platforms %}{% if platform.id in selected_platforms %}{% set _ = active_chips.append(platform.name) %}{% endif %}{% endfor %}
 {% if selected_genre %}{% set _ = active_chips.append(selected_genre) %}{% endif %}
 {% if new_releases_only %}{% set _ = active_chips.append('Lançamentos') %}{% endif %}
 <section class="mx-auto max-w-6xl px-5 pt-12 sm:pt-16">
@@ -18,7 +18,7 @@
   {# Filtros: HTMX troca apenas a grade de resultados abaixo.
      No celular os filtros ficam sob o botão "Filtros"; no desktop abrem em linha. #}
   <form id="catalog-filters"
-        class="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_auto_auto_auto]"
+        class="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_auto_auto_auto_auto]"
         hx-get="/jogos"
         hx-target="#game-grid"
         hx-swap="outerHTML"
@@ -41,13 +41,23 @@
     </div>
 
     <div id="catalog-filters-panel" class="hidden space-y-3 sm:contents">
-      <select name="platform_id"
-              class="chamfer-sm w-full min-w-0 border border-line/10 bg-surface px-3 py-2.5 text-sm text-fg focus:border-brand focus:outline-none">
-        <option value="">Todas as plataformas</option>
-        {% for platform in platforms %}
-        <option value="{{ platform.id }}" {% if selected_platform == platform.id %}selected{% endif %}>{{ platform.name }}</option>
-        {% endfor %}
-      </select>
+      {# Plataformas: seleção múltipla (permite combinar, por ex., Nintendo
+         Switch 1 e 2 no mesmo filtro). #}
+      <details class="chamfer-sm relative w-full min-w-0 border border-line/10 bg-surface text-sm text-fg">
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5">
+          <span>Plataformas{% if selected_platforms %} ({{ selected_platforms|length }}){% endif %}</span>
+          <span class="text-faint">▾</span>
+        </summary>
+        <div class="chamfer-sm absolute left-0 z-20 mt-1 max-h-72 w-64 overflow-auto border border-line/10 bg-surface p-1.5 shadow-lg shadow-canvas/40">
+          {% for platform in platforms %}
+          <label class="flex cursor-pointer items-center gap-2 px-2 py-1.5 text-sm text-muted transition hover:bg-overlay/10">
+            <input type="checkbox" name="platform_id" value="{{ platform.id }}" class="accent-brand"
+                   {% if platform.id in selected_platforms %}checked{% endif %}>
+            {{ platform.name }}
+          </label>
+          {% endfor %}
+        </div>
+      </details>
 
       <select name="genre"
               class="chamfer-sm w-full min-w-0 border border-line/10 bg-surface px-3 py-2.5 text-sm text-fg focus:border-brand focus:outline-none">
@@ -55,6 +65,12 @@
         {% for item in genres %}
         <option value="{{ item }}" {% if selected_genre == item %}selected{% endif %}>{{ item|genre_label }}</option>
         {% endfor %}
+      </select>
+
+      <select name="sort"
+              class="chamfer-sm w-full min-w-0 border border-line/10 bg-surface px-3 py-2.5 text-sm text-fg focus:border-brand focus:outline-none">
+        <option value="asc" {% if selected_sort != 'desc' %}selected{% endif %}>Título: A–Z</option>
+        <option value="desc" {% if selected_sort == 'desc' %}selected{% endif %}>Título: Z–A</option>
       </select>
 
       <label class="chamfer-sm flex cursor-pointer items-center gap-2 border border-line/10 bg-surface px-3 py-2.5 text-sm text-muted">

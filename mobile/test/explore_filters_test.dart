@@ -25,6 +25,7 @@ void main() {
   testWidgets('botão Filtros abre as opções e mantém os selecionados à vista', (
     WidgetTester tester,
   ) async {
+    Uri? lastGamesUri;
     final MockClient httpClient = MockClient((http.Request request) async {
       switch (request.url.path) {
         case '/api/v1/platforms':
@@ -45,6 +46,7 @@ void main() {
             200,
           );
         case '/api/v1/games':
+          lastGamesUri = request.url;
           return http.Response(
             jsonEncode(<String, dynamic>{
               'items': <dynamic>[
@@ -97,11 +99,28 @@ void main() {
 
     await tester.tap(find.text('PC'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('PlayStation 5'));
+    await tester.pumpAndSettle();
+
+    // Seleção múltipla: as duas plataformas vão na consulta ao catálogo.
+    expect(
+      lastGamesUri!.queryParametersAll['platform_id'],
+      containsAll(<String>['1', '2']),
+    );
+
+    // Ordenação alfabética decrescente.
+    await tester.ensureVisible(find.text('Título Z–A'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Título Z–A'));
+    await tester.pumpAndSettle();
+    expect(lastGamesUri!.queryParameters['sort'], 'desc');
+
     await tester.tap(find.text('Ver resultados'));
     await tester.pumpAndSettle();
 
-    // O filtro selecionado fica a vista na barra de filtros ativos.
+    // Os filtros selecionados ficam à vista na barra de filtros ativos.
     expect(find.text('PC'), findsOneWidget);
+    expect(find.text('PlayStation 5'), findsOneWidget);
     expect(find.text('Limpar'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());

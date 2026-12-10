@@ -154,6 +154,44 @@ def test_list_games_combines_new_release_and_platform_filters(
     assert body["items"][0]["is_new_release"] is True
 
 
+def test_list_games_filters_by_multiple_platforms(
+    client: TestClient, db_session: Session
+) -> None:
+    switch = _add_platform(db_session, "Nintendo Switch", "Nintendo")
+    switch2 = _add_platform(db_session, "Nintendo Switch 2", "Nintendo")
+    pc = _add_platform(db_session, "PC", None)
+    _add_game(db_session, title="Zelda", slug="zelda", platforms=[switch])
+    _add_game(db_session, title="Mario", slug="mario", platforms=[switch2])
+    _add_game(db_session, title="Counter-Strike", slug="counter-strike", platforms=[pc])
+
+    response = client.get(
+        "/api/v1/games",
+        params=[("platform_id", switch.id), ("platform_id", switch2.id)],
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 2
+    assert [item["slug"] for item in body["items"]] == ["mario", "zelda"]
+
+
+def test_list_games_sorts_titles_descending(client: TestClient, db_session: Session) -> None:
+    _add_game(db_session, title="Hollow Knight", slug="hollow-knight")
+    _add_game(db_session, title="Celeste", slug="celeste")
+
+    response = client.get("/api/v1/games", params={"sort": "desc"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [item["title"] for item in body["items"]] == ["Hollow Knight", "Celeste"]
+
+
+def test_list_games_rejects_invalid_sort(client: TestClient) -> None:
+    response = client.get("/api/v1/games", params={"sort": "banana"})
+
+    assert response.status_code == 422
+
+
 def test_list_games_paginates(client: TestClient, db_session: Session) -> None:
     for index in range(3):
         _add_game(db_session, title=f"Jogo {index}", slug=f"jogo-{index}")
