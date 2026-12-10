@@ -4,6 +4,8 @@
 enum NotificationType {
   friendRequest('friend_request', 'Pedido de amizade'),
   friendAccepted('friend_accepted', 'Amizade aceita'),
+  challengeInvite('challenge_invite', 'Convite de desafio'),
+  challengeAccepted('challenge_accepted', 'Desafio aceito'),
   supportResolved('support_resolved', 'Chamado resolvido'),
   wishlistReleased('wishlist_released', 'Jogo lançado');
 
@@ -12,6 +14,9 @@ enum NotificationType {
   final String value;
   final String label;
 
+  /// Caminho interno do app relacionado ao aviso (mesmos do site).
+  String get target => _targets[this]!;
+
   static NotificationType fromValue(String value) {
     return NotificationType.values.firstWhere(
       (NotificationType type) => type.value == value,
@@ -19,6 +24,16 @@ enum NotificationType {
     );
   }
 }
+
+/// Destino padrao por tipo, usado quando a API nao envia [AppNotification.url].
+const Map<NotificationType, String> _targets = <NotificationType, String>{
+  NotificationType.friendRequest: '/amigos',
+  NotificationType.friendAccepted: '/amigos',
+  NotificationType.challengeInvite: '/desafios',
+  NotificationType.challengeAccepted: '/desafios',
+  NotificationType.supportResolved: '/suporte',
+  NotificationType.wishlistReleased: '/minha-biblioteca',
+};
 
 /// Uma notificacao exibida no sino do app.
 class AppNotification {
@@ -43,6 +58,9 @@ class AppNotification {
   final String? url;
   final bool read;
   final DateTime createdAt;
+
+  /// Caminho interno do app para onde o aviso aponta ao ser tocado.
+  String get target => url ?? type.target;
 
   factory AppNotification.fromJson(Map<String, dynamic> json) {
     final Object? createdAt = json['created_at'];

@@ -4,6 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../navigation/app_navigation.dart';
+
 /// Lembrete diario local: "voce jogou hoje?".
 ///
 /// Nao usa servidor nem push: o proprio aparelho agenda uma notificacao que se
@@ -22,6 +24,9 @@ class NotificationService {
   static const int _reminderId = 1001;
   static const int _defaultHour = 19;
   static const int _defaultMinute = 0;
+
+  /// Destino ao tocar no lembrete: a aba de Desafios do app.
+  static const String _reminderPayload = '/desafios';
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -42,8 +47,26 @@ class NotificationService {
     );
     await _plugin.initialize(
       settings: const InitializationSettings(android: android, iOS: darwin),
+      // Toque no lembrete com o app em execucao (primeiro plano/fundo).
+      onDidReceiveNotificationResponse: _onNotificationResponse,
     );
+    await _handleLaunchFromNotification();
     _initialized = true;
+  }
+
+  /// Leva o jogador a aba de Desafios quando ele toca no lembrete.
+  void _onNotificationResponse(NotificationResponse response) {
+    AppNavigation.open(response.payload);
+  }
+
+  /// Se o app foi aberto por um toque no lembrete (estava encerrado), navega
+  /// para o destino guardado no payload assim que a interface montar.
+  Future<void> _handleLaunchFromNotification() async {
+    final NotificationAppLaunchDetails? details =
+        await _plugin.getNotificationAppLaunchDetails();
+    if (details == null || !details.didNotificationLaunchApp) return;
+    final String? payload = details.notificationResponse?.payload;
+    AppNavigation.open(payload ?? _reminderPayload);
   }
 
   /// O lembrete esta ligado pelo jogador?
@@ -178,6 +201,8 @@ class NotificationService {
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       // Repete todos os dias no mesmo horario.
       matchDateTimeComponents: DateTimeComponents.time,
+      // Destino ao tocar: aba de Desafios.
+      payload: _reminderPayload,
     );
   }
 

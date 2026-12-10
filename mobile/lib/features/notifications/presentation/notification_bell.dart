@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/models/app_notification.dart';
+import '../../../core/navigation/app_navigation.dart';
 import '../../../core/theme/app_theme.dart';
 import '../state/notifications_controller.dart';
 import '../state/notifications_scope.dart';
@@ -120,7 +121,13 @@ class _NotificationSheet extends StatelessWidget {
                   itemCount: items.length,
                   itemBuilder: (BuildContext context, int index) => _NotificationTile(
                     item: items[index],
-                    onTap: () => controller.markRead(items[index]),
+                    onTap: () {
+                      // Marca como lida e leva o jogador a area relacionada
+                      // (amigos, desafios, suporte, biblioteca).
+                      controller.markRead(items[index]);
+                      AppNavigation.open(items[index].target);
+                      Navigator.of(context).pop();
+                    },
                   ),
                 ),
               ),

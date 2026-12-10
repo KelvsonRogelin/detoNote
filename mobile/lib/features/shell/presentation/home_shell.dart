@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_scope.dart';
+import '../../../core/navigation/app_navigation.dart';
 import '../../challenge/data/challenge_repository.dart';
 import '../../challenge/presentation/challenge_screen.dart';
 import '../../challenge/state/challenge_controller.dart';
@@ -20,6 +21,7 @@ import '../../notifications/data/notifications_repository.dart';
 import '../../notifications/state/notifications_controller.dart';
 import '../../notifications/state/notifications_scope.dart';
 import '../../profile/presentation/profile_screen.dart';
+import '../../support/presentation/support_screen.dart';
 
 const List<_ShellDestination> _destinations = <_ShellDestination>[
   _ShellDestination(Icons.home_outlined, Icons.home, 'Início'),
@@ -52,11 +54,47 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
+  /// Destinos que sao abas do menu: caminho interno -> indice da aba.
+  static const Map<String, int> _tabRoutes = <String, int>{
+    '/catalogo': 1,
+    '/minha-biblioteca': 2,
+    '/amigos': 3,
+    '/desafios': 5,
+  };
+
   int _index = 0;
   LibraryController? _library;
   ChallengeController? _challenges;
   FriendsController? _friends;
   NotificationsController? _notifications;
+
+  @override
+  void initState() {
+    super.initState();
+    // Avisos (sino do app e notificacao do sistema) pedem navegacao por aqui.
+    AppNavigation.target.addListener(_onNavigationTarget);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onNavigationTarget());
+  }
+
+  /// Consome o destino pedido e leva o jogador a tela correspondente.
+  void _onNavigationTarget() {
+    final String? path = AppNavigation.target.value;
+    if (path == null) return;
+    AppNavigation.target.value = null;
+    if (!mounted) return;
+
+    final int? index = _tabRoutes[path];
+    if (index != null) {
+      _selectTab(index);
+      return;
+    }
+    // Suporte nao e uma aba: abre como tela empilhada sobre o shell.
+    if (path == '/suporte') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const SupportScreen()),
+      );
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -72,6 +110,7 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
+    AppNavigation.target.removeListener(_onNavigationTarget);
     _library?.dispose();
     _challenges?.dispose();
     _friends?.dispose();
