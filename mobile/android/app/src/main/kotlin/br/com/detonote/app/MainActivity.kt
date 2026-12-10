@@ -1,4 +1,4 @@
-package app.gamehub.gamehub_mobile
+package br.com.detonote.app
 
 import io.flutter.embedding.android.FlutterActivity
 
