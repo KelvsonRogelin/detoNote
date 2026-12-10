@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 
 from app.api.deps import DbSession
 from app.core.catalog import new_release_range
+from app.core.genres import catalog_genres, genre_variants
 from app.models import Game, GamePlatform, Platform
 from app.schemas import GamePage, GameRead, PlatformRead
 
@@ -25,7 +26,7 @@ def list_games(
     db: DbSession,
     q: Annotated[str | None, Query(description="Busca por título (parcial, sem diferenciar maiúsculas)")] = None,
     platform_id: Annotated[list[int] | None, Query(description="Filtra por uma ou mais plataformas")] = None,
-    genre: Annotated[str | None, Query(description="Filtra por gênero")] = None,
+    genre: Annotated[list[str] | None, Query(description="Filtra por um ou mais gêneros")] = None,
     new_releases: Annotated[bool, Query(description="Mostra apenas lançamentos")] = False,
     sort: Annotated[Literal["asc", "desc"], Query(description="Ordenação alfabética pelo título")] = "asc",
     page: Annotated[int, Query(ge=1)] = 1,
@@ -35,8 +36,15 @@ def list_games(
 
     if q and q.strip():
         stmt = stmt.where(func.lower(Game.title).like(f"%{q.strip().lower()}%"))
-    if genre and genre.strip():
-        stmt = stmt.where(func.lower(Game.genre) == genre.strip().lower())
+    if genre:
+        # Cada genero pode ter mais de uma grafia no banco (com/sem acento);
+        # reunimos as grafias de todos os generos escolhidos (combinacao por OU).
+        variants: set[str] = set()
+        for value in genre:
+            if value and value.strip():
+                variants.update(item.lower() for item in genre_variants(db, value))
+        if variants:
+            stmt = stmt.where(func.lower(Game.genre).in_(variants))
     if platform_id:
         stmt = stmt.where(Game.platforms.any(GamePlatform.platform_id.in_(platform_id)))
     if new_releases:
@@ -78,7 +86,4 @@ def list_platforms(db: DbSession) -> list[Platform]:
 
 @router.get("/genres", response_model=list[str], summary="Gêneros disponíveis no catálogo")
 def list_genres(db: DbSession) -> list[str]:
-    rows = db.scalars(
-        select(Game.genre).where(Game.genre.is_not(None)).distinct().order_by(Game.genre)
-    ).all()
-    return [genre for genre in rows if genre]
+    return catalog_genres(db)

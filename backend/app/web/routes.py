@@ -42,6 +42,7 @@ from app.core import challenge_shares as challenge_shares_core
 from app.core import friends as friends_core
 from app.core import notifications as notifications_core
 from app.core import usernames
+from app.core.genres import catalog_genres, genre_variants
 from app.core.library import status_after_purchase
 from app.core.markdown import render_markdown
 from app.core.password_reset import (
@@ -660,16 +661,9 @@ def donations_page(request: Request, player: OptionalPlayer) -> HTMLResponse:
 
 
 def _catalog_filters(db: Session) -> dict:
-    genres = [
-        genre
-        for genre in db.scalars(
-            select(Game.genre).where(Game.genre.is_not(None)).distinct().order_by(Game.genre)
-        ).all()
-        if genre
-    ]
     return {
         "platforms": list(db.scalars(select(Platform).order_by(Platform.name)).all()),
-        "genres": genres,
+        "genres": catalog_genres(db),
     }
 
 
@@ -695,23 +689,28 @@ def games_catalog(
     player: OptionalPlayer,
     q: str = "",
     platform_id: list[str] = Query(default=[]),
-    genre: str = "",
+    genre: list[str] = Query(default=[]),
     new_releases: bool = False,
     sort: str = "asc",
     page: int = 1,
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     term = q.strip()
-    genre_term = genre.strip()
-    # O filtro de plataforma aceita multipla selecao: o formulario envia um
-    # valor por caixa marcada e ignoramos valores vazios/invalidos.
+    # Os filtros de plataforma e genero aceitam multipla selecao: o formulario
+    # envia um valor por caixa marcada e ignoramos valores vazios/invalidos.
     platform_values = [int(value) for value in platform_id if value.strip().isdigit()]
+    genre_values = [value.strip() for value in genre if value and value.strip()]
 
     stmt = select(Game)
     if term:
         stmt = stmt.where(func.lower(Game.title).like(f"%{term.lower()}%"))
-    if genre_term:
-        stmt = stmt.where(func.lower(Game.genre) == genre_term.lower())
+    if genre_values:
+        # Cada genero pode ter mais de uma grafia no banco (com/sem acento);
+        # reunimos as grafias de todos os generos escolhidos (combinacao por OU).
+        variants: set[str] = set()
+        for value in genre_values:
+            variants.update(item.lower() for item in genre_variants(db, value))
+        stmt = stmt.where(func.lower(Game.genre).in_(variants))
     if platform_values:
         stmt = stmt.where(Game.platforms.any(GamePlatform.platform_id.in_(platform_values)))
     if new_releases:
@@ -748,7 +747,7 @@ def games_catalog(
         current_page > 1
         and not term
         and not platform_values
-        and not genre_term
+        and not genre_values
         and not new_releases
     ):
         canonical_url = f"{SEO_ORIGIN}/jogos?page={current_page}"
@@ -766,7 +765,7 @@ def games_catalog(
         library_game_ids=library_game_ids,
         q=term,
         selected_platforms=platform_values,
-        selected_genre=genre_term,
+        selected_genres=genre_values,
         selected_sort="desc" if sort == "desc" else "asc",
         new_releases_only=new_releases,
         **_catalog_filters(db),

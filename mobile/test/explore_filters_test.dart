@@ -108,6 +108,16 @@ void main() {
       containsAll(<String>['1', '2']),
     );
 
+    // Seleção múltipla de gêneros: "Ação" e "RPG" vão na mesma consulta.
+    await tester.tap(find.text('Ação'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('RPG'));
+    await tester.pumpAndSettle();
+    expect(
+      lastGamesUri!.queryParametersAll['genre'],
+      containsAll(<String>['Acao', 'RPG']),
+    );
+
     // Ordenação alfabética decrescente.
     await tester.ensureVisible(find.text('Título Z–A'));
     await tester.pumpAndSettle();

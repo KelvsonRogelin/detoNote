@@ -486,6 +486,21 @@ def test_games_page_filters_by_genre(client: TestClient, db_session: Session) ->
     assert "Celeste" not in response.text
 
 
+def test_games_page_filters_by_multiple_genres(client: TestClient, db_session: Session) -> None:
+    db_session.add(Game(title="Hades", slug="hades", genre="Roguelike"))
+    db_session.add(Game(title="Devil May Cry", slug="devil-may-cry", genre="Acao"))
+    db_session.add(Game(title="Celeste", slug="celeste", genre="Plataforma"))
+    db_session.commit()
+
+    # Varios generos combinam por OU logico.
+    response = client.get("/jogos", params=[("genre", "Roguelike"), ("genre", "Acao")])
+
+    assert response.status_code == 200
+    assert "Hades" in response.text
+    assert "Devil May Cry" in response.text
+    assert "Celeste" not in response.text
+
+
 def test_games_page_shows_accented_genre_labels(
     client: TestClient, db_session: Session
 ) -> None:

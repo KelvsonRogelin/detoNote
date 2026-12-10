@@ -9,12 +9,12 @@ class CatalogRepository {
 
   /// Lista/busca jogos. Todos os filtros sao opcionais.
   ///
-  /// [platformIds] aceita multiplas plataformas (enviadas como parametros
-  /// repetidos) e [sort] define a ordenacao alfabetica (`asc` ou `desc`).
+  /// [platformIds] e [genres] aceitam multiplas selecoes (enviadas como
+  /// parametros repetidos) e [sort] define a ordenacao alfabetica (`asc` ou `desc`).
   Future<GamePage> searchGames({
     String? query,
     List<int> platformIds = const <int>[],
-    String? genre,
+    List<String> genres = const <String>[],
     bool newReleases = false,
     String sort = 'asc',
     int page = 1,
@@ -30,7 +30,9 @@ class CatalogRepository {
     if (platformIds.isNotEmpty) {
       params['platform_id'] = platformIds.map((int id) => '$id').toList(growable: false);
     }
-    if (genre != null && genre.trim().isNotEmpty) params['genre'] = genre.trim();
+    final List<String> selectedGenres =
+        genres.where((String genre) => genre.trim().isNotEmpty).toList(growable: false);
+    if (selectedGenres.isNotEmpty) params['genre'] = selectedGenres;
     if (newReleases) params['new_releases'] = 'true';
 
     return GamePage.fromJson(await _api.get('/games', query: params));

@@ -6,7 +6,7 @@
 {% set active_chips = [] %}
 {% if q %}{% set _ = active_chips.append('Busca: “' ~ q ~ '”') %}{% endif %}
 {% for platform in platforms %}{% if platform.id in selected_platforms %}{% set _ = active_chips.append(platform.name) %}{% endif %}{% endfor %}
-{% if selected_genre %}{% set _ = active_chips.append(selected_genre) %}{% endif %}
+{% for item in selected_genres %}{% set _ = active_chips.append(item|genre_label) %}{% endfor %}
 {% if new_releases_only %}{% set _ = active_chips.append('Lançamentos') %}{% endif %}
 <section class="mx-auto max-w-6xl px-5 pt-12 sm:pt-16">
   <h1 class="text-3xl font-bold tracking-tight text-fg sm:text-4xl">Catálogo de jogos</h1>
@@ -43,12 +43,15 @@
     <div id="catalog-filters-panel" class="hidden space-y-3 sm:contents">
       {# Plataformas: seleção múltipla (permite combinar, por ex., Nintendo
          Switch 1 e 2 no mesmo filtro). #}
-      <details class="chamfer-sm relative w-full min-w-0 border border-line/10 bg-surface text-sm text-fg">
-        <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5">
+      {# O clip-path do `chamfer-sm` recorta os filhos: se ficar no <details>,
+         o painel absoluto abaixo do summary some. Por isso o chanfro vai no
+         summary e o painel usa `chamfer` (mesmo padrao do menu do header). #}
+      <details class="relative w-full min-w-0 text-sm text-fg">
+        <summary class="chamfer-sm flex cursor-pointer list-none items-center justify-between gap-2 border border-line/10 bg-surface px-3 py-2.5">
           <span>Plataformas{% if selected_platforms %} ({{ selected_platforms|length }}){% endif %}</span>
           <span class="text-faint">▾</span>
         </summary>
-        <div class="chamfer-sm absolute left-0 z-20 mt-1 max-h-72 w-64 overflow-auto border border-line/10 bg-surface p-1.5 shadow-lg shadow-canvas/40">
+        <div class="chamfer absolute left-0 z-20 mt-1 max-h-72 w-64 overflow-auto border border-line/10 bg-surface p-1.5 shadow-lg shadow-canvas/40">
           {% for platform in platforms %}
           <label class="flex cursor-pointer items-center gap-2 px-2 py-1.5 text-sm text-muted transition hover:bg-overlay/10">
             <input type="checkbox" name="platform_id" value="{{ platform.id }}" class="accent-brand"
@@ -59,13 +62,22 @@
         </div>
       </details>
 
-      <select name="genre"
-              class="chamfer-sm w-full min-w-0 border border-line/10 bg-surface px-3 py-2.5 text-sm text-fg focus:border-brand focus:outline-none">
-        <option value="">Todos os gêneros</option>
-        {% for item in genres %}
-        <option value="{{ item }}" {% if selected_genre == item %}selected{% endif %}>{{ item|genre_label }}</option>
-        {% endfor %}
-      </select>
+      {# Gêneros: seleção múltipla (permite combinar, por ex., Ação e Terror). #}
+      <details class="relative w-full min-w-0 text-sm text-fg">
+        <summary class="chamfer-sm flex cursor-pointer list-none items-center justify-between gap-2 border border-line/10 bg-surface px-3 py-2.5">
+          <span>Gêneros{% if selected_genres %} ({{ selected_genres|length }}){% endif %}</span>
+          <span class="text-faint">▾</span>
+        </summary>
+        <div class="chamfer absolute left-0 z-20 mt-1 max-h-72 w-64 overflow-auto border border-line/10 bg-surface p-1.5 shadow-lg shadow-canvas/40">
+          {% for item in genres %}
+          <label class="flex cursor-pointer items-center gap-2 px-2 py-1.5 text-sm text-muted transition hover:bg-overlay/10">
+            <input type="checkbox" name="genre" value="{{ item }}" class="accent-brand"
+                   {% if item in selected_genres %}checked{% endif %}>
+            {{ item|genre_label }}
+          </label>
+          {% endfor %}
+        </div>
+      </details>
 
       <select name="sort"
               class="chamfer-sm w-full min-w-0 border border-line/10 bg-surface px-3 py-2.5 text-sm text-fg focus:border-brand focus:outline-none">

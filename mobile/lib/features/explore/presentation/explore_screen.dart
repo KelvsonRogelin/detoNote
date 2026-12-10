@@ -126,10 +126,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
     }
   }
 
-  /// Quantos filtros (plataformas, genero, lancamentos) estao ativos.
+  /// Quantos filtros (plataformas, generos, lancamentos) estao ativos.
   int _activeFilterCount(CatalogController controller) {
-    int count = controller.platformIds.length;
-    if (controller.genre != null) count++;
+    int count = controller.platformIds.length + controller.selectedGenres.length;
     if (controller.newReleasesOnly) count++;
     return count;
   }
@@ -325,12 +324,11 @@ class _ActiveFiltersBar extends StatelessWidget {
       );
     }
 
-    final String? genre = controller.genre;
-    if (genre != null) {
+    for (final String genre in controller.selectedGenres) {
       chips.add(
         _ActiveFilterChip(
           label: genreLabel(genre),
-          onDeleted: () => controller.selectGenre(null),
+          onDeleted: () => controller.toggleGenre(genre),
         ),
       );
     }
@@ -468,14 +466,15 @@ class _FiltersSheet extends StatelessWidget {
                             children: <Widget>[
                               _FilterChip(
                                 label: 'Todos',
-                                selected: controller.genre == null,
-                                onTap: () => controller.selectGenre(null),
+                                selected: controller.selectedGenres.isEmpty,
+                                onTap: controller.clearGenres,
                               ),
                               for (final String genre in controller.genres)
                                 _FilterChip(
                                   label: genreLabel(genre),
-                                  selected: controller.genre == genre,
-                                  onTap: () => controller.selectGenre(genre),
+                                  selected:
+                                      controller.selectedGenres.contains(genre),
+                                  onTap: () => controller.toggleGenre(genre),
                                 ),
                             ],
                           ),
@@ -644,7 +643,7 @@ class _CatalogBody extends StatelessWidget {
           final bool canRequestGame =
               query.isNotEmpty &&
               controller.platformIds.isEmpty &&
-              controller.genre == null &&
+              controller.selectedGenres.isEmpty &&
               !controller.newReleasesOnly;
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),

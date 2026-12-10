@@ -24,7 +24,7 @@ class CatalogController extends ChangeNotifier {
   int _total = 0;
   String _query = '';
   final Set<int> _platformIds = <int>{};
-  String? _genre;
+  final Set<String> _selectedGenres = <String>{};
   bool _newReleasesOnly = false;
   String _sort = 'asc';
   String? _errorMessage;
@@ -43,7 +43,9 @@ class CatalogController extends ChangeNotifier {
   /// Plataformas selecionadas (filtro combina varias com OU logico).
   Set<int> get platformIds => Set<int>.unmodifiable(_platformIds);
 
-  String? get genre => _genre;
+  /// Generos selecionados (filtro combina varios com OU logico).
+  Set<String> get selectedGenres => Set<String>.unmodifiable(_selectedGenres);
+
   bool get newReleasesOnly => _newReleasesOnly;
 
   /// Ordenacao alfabetica do catalogo: `asc` (padrao) ou `desc`.
@@ -59,7 +61,10 @@ class CatalogController extends ChangeNotifier {
   /// Ha algum filtro ativo (usado para diferenciar "catalogo vazio" de
   /// "nada encontrado").
   bool get hasFilter =>
-      _query.trim().isNotEmpty || _platformIds.isNotEmpty || _genre != null || _newReleasesOnly;
+      _query.trim().isNotEmpty ||
+      _platformIds.isNotEmpty ||
+      _selectedGenres.isNotEmpty ||
+      _newReleasesOnly;
 
   /// Carrega opcoes de filtro e a primeira pagina de jogos.
   Future<void> load() async {
@@ -88,9 +93,18 @@ class CatalogController extends ChangeNotifier {
     _fetchGames();
   }
 
-  void selectGenre(String? genre) {
-    if (_genre == genre) return;
-    _genre = genre;
+  /// Adiciona/remove um genero do filtro (selecao multipla).
+  void toggleGenre(String genre) {
+    if (!_selectedGenres.remove(genre)) {
+      _selectedGenres.add(genre);
+    }
+    _fetchGames();
+  }
+
+  /// Remove todos os generos do filtro.
+  void clearGenres() {
+    if (_selectedGenres.isEmpty) return;
+    _selectedGenres.clear();
     _fetchGames();
   }
 
@@ -108,11 +122,11 @@ class CatalogController extends ChangeNotifier {
     _fetchGames();
   }
 
-  /// Limpa plataformas, genero e lancamentos (a busca por texto e mantida).
+  /// Limpa plataformas, generos e lancamentos (a busca por texto e mantida).
   void clearFilters() {
-    if (_platformIds.isEmpty && _genre == null && !_newReleasesOnly) return;
+    if (_platformIds.isEmpty && _selectedGenres.isEmpty && !_newReleasesOnly) return;
     _platformIds.clear();
-    _genre = null;
+    _selectedGenres.clear();
     _newReleasesOnly = false;
     _fetchGames();
   }
@@ -144,7 +158,7 @@ class CatalogController extends ChangeNotifier {
       final GamePage page = await _repository.searchGames(
         query: _query,
         platformIds: _platformIds.toList(growable: false),
-        genre: _genre,
+        genres: _selectedGenres.toList(growable: false),
         newReleases: _newReleasesOnly,
         sort: _sort,
       );
@@ -170,7 +184,7 @@ class CatalogController extends ChangeNotifier {
       final GamePage page = await _repository.searchGames(
         query: _query,
         platformIds: _platformIds.toList(growable: false),
-        genre: _genre,
+        genres: _selectedGenres.toList(growable: false),
         newReleases: _newReleasesOnly,
         sort: _sort,
         page: _page + 1,

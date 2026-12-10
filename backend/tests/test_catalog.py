@@ -337,3 +337,48 @@ def test_list_genres_is_distinct_and_sorted(client: TestClient, db_session: Sess
 
     assert response.status_code == 200
     assert response.json() == ["Aventura", "RPG"]
+
+
+def test_list_genres_merges_accent_variants(client: TestClient, db_session: Session) -> None:
+    # O mesmo genero pode estar gravado com e sem acento; a opcao nao deve duplicar.
+    _add_game(db_session, title="A", slug="a", genre="Simulacao")
+    _add_game(db_session, title="B", slug="b", genre="Simulação")
+    _add_game(db_session, title="C", slug="c", genre="Simulação")
+
+    response = client.get("/api/v1/genres")
+
+    assert response.status_code == 200
+    # Vence a grafia usada pela maioria dos jogos.
+    assert response.json() == ["Simulação"]
+
+
+def test_list_games_genre_filter_matches_accent_variants(
+    client: TestClient, db_session: Session
+) -> None:
+    _add_game(db_session, title="A", slug="a", genre="Simulacao")
+    _add_game(db_session, title="B", slug="b", genre="Simulação")
+    _add_game(db_session, title="C", slug="c", genre="Aventura")
+
+    response = client.get("/api/v1/games", params={"genre": "Simulação"})
+
+    assert response.status_code == 200
+    # Filtrar por uma grafia tambem traz os jogos gravados com a outra.
+    assert sorted(item["slug"] for item in response.json()["items"]) == ["a", "b"]
+
+
+def test_list_games_filters_by_multiple_genres(client: TestClient, db_session: Session) -> None:
+    _add_game(db_session, title="Hades", slug="hades", genre="Roguelike")
+    _add_game(db_session, title="Devil May Cry", slug="devil-may-cry", genre="Acao")
+    _add_game(db_session, title="Celeste", slug="celeste", genre="Plataforma")
+
+    # Varios generos combinam por OU logico.
+    response = client.get(
+        "/api/v1/games",
+        params=[("genre", "Roguelike"), ("genre", "Acao")],
+    )
+
+    assert response.status_code == 200
+    assert sorted(item["slug"] for item in response.json()["items"]) == [
+        "devil-may-cry",
+        "hades",
+    ]
